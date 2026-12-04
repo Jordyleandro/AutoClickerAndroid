@@ -12,6 +12,8 @@ import android.view.accessibility.AccessibilityEvent;
 public class AutoClickService extends AccessibilityService {
     private static final String TAG = "AutoClicker";
     private static final long GESTURE_DURATION_MS = 10L;
+    // SALTO usa un toque algo más largo para mejorar el reconocimiento del juego.
+    private static final long SALTO_GESTURE_DURATION_MS = 50L;
     private static final long MIN_TAP_GAP_MS = 1L;
     private static AutoClickService instance;
 
@@ -159,7 +161,7 @@ public class AutoClickService extends AccessibilityService {
             path.moveTo(saltoX[point], saltoY[point]);
             GestureDescription gesture = new GestureDescription.Builder()
                     .addStroke(new GestureDescription.StrokeDescription(
-                            path, 0L, GESTURE_DURATION_MS))
+                            path, 0L, SALTO_GESTURE_DURATION_MS))
                     .build();
 
             saltoGesturePending = true;
