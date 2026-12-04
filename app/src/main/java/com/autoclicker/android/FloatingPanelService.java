@@ -431,7 +431,10 @@ public class FloatingPanelService extends Service {
 
         Button close = new Button(this);
         close.setText("✕ Cerrar panel");
-        close.setOnClickListener(v -> stopSelf());
+        close.setOnClickListener(v -> {
+            stopAllClickEngines();
+            stopSelf();
+        });
         content.addView(close);
 
         panel.addView(scroll, new LinearLayout.LayoutParams(
@@ -1189,12 +1192,19 @@ public class FloatingPanelService extends Service {
         return null;
     }
 
-    @Override
-    public void onDestroy() {
+    private void stopAllClickEngines() {
         AutoClickService service = AutoClickService.getInstance();
         if (service != null) {
+            service.stopClicks();
+            service.stopSalto();
             service.setStatsListener(null);
         }
+    }
+
+    @Override
+    public void onDestroy() {
+        // Cerrar o destruir el panel siempre debe detener TODOS los motores.
+        stopAllClickEngines();
 
         if (wm != null) {
             removeViewSafely(panel);
