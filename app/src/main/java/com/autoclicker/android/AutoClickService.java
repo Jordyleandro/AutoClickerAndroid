@@ -27,12 +27,11 @@ public class AutoClickService extends AccessibilityService {
     private boolean gesturePending = false;
     private long runGeneration = 0L;
 
-    // Motor SALTO: secuencia normal de tres puntos, con temporizador propio.
-    private final int[] saltoX = {250, 350, 450};
-    private final int[] saltoY = {600, 600, 600};
+    // Motor SALTO independiente: repite clics en una única coordenada.
+    private int saltoX = 250;
+    private int saltoY = 600;
     private long saltoIntervalMs = 250L;
-    private int saltoIndex = 0;
-    private boolean saltoRunning = false;
+        private boolean saltoRunning = false;
     private boolean saltoGesturePending = false;
     private long saltoGeneration = 0L;
 
@@ -115,9 +114,9 @@ public class AutoClickService extends AccessibilityService {
     }
 
     public void setSaltoPoint(int index, int x, int y) {
-        if (index < 0 || index >= 3) return;
-        saltoX[index] = Math.max(1, x);
-        saltoY[index] = Math.max(1, y);
+        if (index != 0) return;
+        saltoX = Math.max(1, x);
+        saltoY = Math.max(1, y);
     }
 
     public void setSaltoInterval(long milliseconds) {
@@ -127,8 +126,7 @@ public class AutoClickService extends AccessibilityService {
     public void startSalto() {
         if (instance != this || saltoRunning) return;
         saltoRunning = true;
-        saltoIndex = 0;
-        saltoGesturePending = false;
+                saltoGesturePending = false;
         saltoGeneration++;
         handler.removeCallbacks(saltoRunnable);
         handler.post(saltoRunnable);
@@ -156,9 +154,8 @@ public class AutoClickService extends AccessibilityService {
             }
 
             final long generation = saltoGeneration;
-            final int point = saltoIndex;
-            Path path = new Path();
-            path.moveTo(saltoX[point], saltoY[point]);
+                        Path path = new Path();
+            path.moveTo(saltoX, saltoY);
             GestureDescription gesture = new GestureDescription.Builder()
                     .addStroke(new GestureDescription.StrokeDescription(
                             path, 0L, SALTO_GESTURE_DURATION_MS))
@@ -170,8 +167,7 @@ public class AutoClickService extends AccessibilityService {
                 public void onCompleted(GestureDescription description) {
                     if (generation != saltoGeneration) return;
                     saltoGesturePending = false;
-                    saltoIndex = (saltoIndex + 1) % 3;
-                    if (saltoRunning) handler.postDelayed(saltoRunnable, saltoIntervalMs);
+                                        if (saltoRunning) handler.postDelayed(saltoRunnable, saltoIntervalMs);
                 }
 
                 @Override
