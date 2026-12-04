@@ -31,7 +31,7 @@ public class AutoClickService extends AccessibilityService {
     private int saltoX = 250;
     private int saltoY = 600;
     private long saltoIntervalMs = 250L;
-        private boolean saltoRunning = false;
+    private boolean saltoRunning = false;
     private boolean saltoGesturePending = false;
     private long saltoGeneration = 0L;
 
@@ -126,7 +126,7 @@ public class AutoClickService extends AccessibilityService {
     public void startSalto() {
         if (instance != this || saltoRunning) return;
         saltoRunning = true;
-                saltoGesturePending = false;
+        saltoGesturePending = false;
         saltoGeneration++;
         handler.removeCallbacks(saltoRunnable);
         handler.post(saltoRunnable);
@@ -154,7 +154,7 @@ public class AutoClickService extends AccessibilityService {
             }
 
             final long generation = saltoGeneration;
-                        Path path = new Path();
+            Path path = new Path();
             path.moveTo(saltoX, saltoY);
             GestureDescription gesture = new GestureDescription.Builder()
                     .addStroke(new GestureDescription.StrokeDescription(
@@ -167,7 +167,7 @@ public class AutoClickService extends AccessibilityService {
                 public void onCompleted(GestureDescription description) {
                     if (generation != saltoGeneration) return;
                     saltoGesturePending = false;
-                                        if (saltoRunning) handler.postDelayed(saltoRunnable, saltoIntervalMs);
+                    if (saltoRunning) handler.postDelayed(saltoRunnable, saltoIntervalMs);
                 }
 
                 @Override
