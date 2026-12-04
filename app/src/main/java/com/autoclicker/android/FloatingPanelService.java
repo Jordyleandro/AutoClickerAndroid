@@ -311,20 +311,8 @@ public class FloatingPanelService extends Service {
         stopSalto.setTextColor(Color.RED);
         saltoButtons.addView(stopSalto, new LinearLayout.LayoutParams(0, dp(44), 1f));
         content.addView(saltoButtons);
-        startSalto.setOnClickListener(v -> {
-            AutoClickService service = AutoClickService.getInstance();
-            if (service == null) {
-                Toast.makeText(this, "Activa primero el servicio de accesibilidad", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            service.setSaltoInterval(saltoIntervalMs);
-            updateSaltoPositions(service);
-            service.startSalto();
-        });
-        stopSalto.setOnClickListener(v -> {
-            AutoClickService service = AutoClickService.getInstance();
-            if (service != null) service.stopSalto();
-        });
+        startSalto.setOnClickListener(v -> startSalto());
+        stopSalto.setOnClickListener(v -> stopSalto());
 
         configuredSpeedLabel = new TextView(this);
         configuredSpeedLabel.setTextColor(Color.YELLOW);
@@ -584,6 +572,24 @@ public class FloatingPanelService extends Service {
         ));
         stop.setOnClickListener(v -> stopClicks());
 
+        Button saltoPlay = new Button(this);
+        saltoPlay.setText("S▶");
+        saltoPlay.setTextSize(13);
+        saltoPlay.setContentDescription("Reanudar SALTO");
+        miniBubble.addView(saltoPlay, new LinearLayout.LayoutParams(
+                dp(42), dp(48)
+        ));
+        saltoPlay.setOnClickListener(v -> startSalto());
+
+        Button saltoStop = new Button(this);
+        saltoStop.setText("S■");
+        saltoStop.setTextSize(13);
+        saltoStop.setContentDescription("Pausar SALTO");
+        miniBubble.addView(saltoStop, new LinearLayout.LayoutParams(
+                dp(42), dp(48)
+        ));
+        saltoStop.setOnClickListener(v -> stopSalto());
+
         Button expand = new Button(this);
         expand.setText("↗");
         expand.setTextSize(18);
@@ -605,6 +611,22 @@ public class FloatingPanelService extends Service {
 
         wm.addView(miniBubble, miniParams);
         makeMiniDraggable(dragHandle);
+    }
+
+    private void startSalto() {
+        AutoClickService service = AutoClickService.getInstance();
+        if (service == null) {
+            Toast.makeText(this, "Activa primero el servicio de accesibilidad", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        service.setSaltoInterval(saltoIntervalMs);
+        updateSaltoPositions(service);
+        service.startSalto();
+    }
+
+    private void stopSalto() {
+        AutoClickService service = AutoClickService.getInstance();
+        if (service != null) service.stopSalto();
     }
 
     private void expandPanel() {
