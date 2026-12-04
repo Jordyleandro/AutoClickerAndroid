@@ -40,9 +40,9 @@ public class FloatingPanelService extends Service {
     private LinearLayout miniBubble;
 
     private TextView marker;
-    private final TextView[] saltoMarkers = new TextView[3];
+    private final TextView[] saltoMarkers = new TextView[1];
     private final WindowManager.LayoutParams[] saltoMarkerParams =
-            new WindowManager.LayoutParams[3];
+            new WindowManager.LayoutParams[1];
     private int saltoIntervalMs = 250;
     private boolean saltoMarkersVisible = false;
     private static final String SALTO_PREFS = "salto_coordinates";
@@ -270,23 +270,23 @@ public class FloatingPanelService extends Service {
         content.addView(coordinateLabel);
 
         Button toggleSaltoMarkers = new Button(this);
-        toggleSaltoMarkers.setText("MOSTRAR PUNTOS SALTO");
+        toggleSaltoMarkers.setText("MOSTRAR PUNTO SALTO");
         toggleSaltoMarkers.setTextColor(Color.CYAN);
         content.addView(toggleSaltoMarkers, new LinearLayout.LayoutParams(-1, dp(40)));
         toggleSaltoMarkers.setOnClickListener(v -> {
             setSaltoMarkersVisible(!saltoMarkersVisible);
-            toggleSaltoMarkers.setText(saltoMarkersVisible ? "OCULTAR PUNTOS SALTO" : "MOSTRAR PUNTOS SALTO");
+            toggleSaltoMarkers.setText(saltoMarkersVisible ? "OCULTAR PUNTO SALTO" : "MOSTRAR PUNTO SALTO");
         });
 
         TextView saltoTitle = new TextView(this);
-        saltoTitle.setText("SALTO – 3 PUNTOS INDEPENDIENTES");
+        saltoTitle.setText("SALTO – 1 PUNTO INDEPENDIENTE");
         saltoTitle.setTextColor(Color.CYAN);
         saltoTitle.setTextSize(15);
         saltoTitle.setTypeface(null, android.graphics.Typeface.BOLD);
         content.addView(saltoTitle);
 
         TextView saltoHelp = new TextView(this);
-        saltoHelp.setText("Arrastra los círculos 1, 2 y 3 a sus posiciones. Clic normal, uno por punto.");
+        saltoHelp.setText("Arrastra el único círculo SALTO a la posición deseada. Realiza clics continuos en ese punto.");
         saltoHelp.setTextColor(Color.WHITE);
         saltoHelp.setTextSize(12);
         content.addView(saltoHelp);
@@ -953,12 +953,12 @@ public class FloatingPanelService extends Service {
 
     private void createSaltoMarkers(int type) {
         SharedPreferences prefs = getSharedPreferences(SALTO_PREFS, MODE_PRIVATE);
-        int[] colors = {Color.rgb(40, 150, 255), Color.rgb(40, 210, 100), Color.rgb(190, 90, 255)};
-        int[] startX = {dp(180), dp(250), dp(320)};
-        for (int i = 0; i < 3; i++) {
+        int[] colors = {Color.rgb(40, 150, 255)};
+        int[] startX = {dp(180)};
+        for (int i = 0; i < 1; i++) {
             final int index = i;
             TextView point = new TextView(this);
-            point.setText("S" + (i + 1));
+            point.setText("S");
             point.setTextColor(Color.WHITE);
             point.setTextSize(11);
             point.setGravity(Gravity.CENTER);
@@ -1011,7 +1011,7 @@ public class FloatingPanelService extends Service {
     }
 
     private void updateSaltoPositions(AutoClickService service) {
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 1; i++) {
             WindowManager.LayoutParams params = saltoMarkerParams[i];
             if (params == null) continue;
             service.setSaltoPoint(i,
