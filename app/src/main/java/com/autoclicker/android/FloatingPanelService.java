@@ -18,6 +18,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.IBinder;
 import android.provider.Settings;
+import android.content.SharedPreferences;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -43,6 +44,8 @@ public class FloatingPanelService extends Service {
     private final WindowManager.LayoutParams[] saltoMarkerParams =
             new WindowManager.LayoutParams[3];
     private int saltoIntervalMs = 250;
+    private boolean saltoMarkersVisible = false;
+    private static final String SALTO_PREFS = "salto_coordinates";
     private TextView totalClicksLabel;
     private TextView actualSpeedLabel;
     private TextView configuredSpeedLabel;
@@ -265,6 +268,15 @@ public class FloatingPanelService extends Service {
         coordinateLabel.setTextSize(13);
         coordinateLabel.setText("Coordenadas   X: 300    Y: 500");
         content.addView(coordinateLabel);
+
+        Button toggleSaltoMarkers = new Button(this);
+        toggleSaltoMarkers.setText("MOSTRAR PUNTOS SALTO");
+        toggleSaltoMarkers.setTextColor(Color.CYAN);
+        content.addView(toggleSaltoMarkers, new LinearLayout.LayoutParams(-1, dp(40)));
+        toggleSaltoMarkers.setOnClickListener(v -> {
+            setSaltoMarkersVisible(!saltoMarkersVisible);
+            toggleSaltoMarkers.setText(saltoMarkersVisible ? "OCULTAR PUNTOS SALTO" : "MOSTRAR PUNTOS SALTO");
+        });
 
         TextView saltoTitle = new TextView(this);
         saltoTitle.setText("SALTO – 3 PUNTOS INDEPENDIENTES");
@@ -621,6 +633,7 @@ public class FloatingPanelService extends Service {
         }
         service.setSaltoInterval(saltoIntervalMs);
         updateSaltoPositions(service);
+        setSaltoMarkersVisible(false);
         service.startSalto();
     }
 
@@ -936,6 +949,7 @@ public class FloatingPanelService extends Service {
     }
 
     private void createSaltoMarkers(int type) {
+        SharedPreferences prefs = getSharedPreferences(SALTO_PREFS, MODE_PRIVATE);
         int[] colors = {Color.rgb(40, 150, 255), Color.rgb(40, 210, 100), Color.rgb(190, 90, 255)};
         int[] startX = {dp(180), dp(250), dp(320)};
         for (int i = 0; i < 3; i++) {
@@ -960,17 +974,37 @@ public class FloatingPanelService extends Service {
                     PixelFormat.TRANSLUCENT
             );
             params.gravity = Gravity.TOP | Gravity.START;
-            params.x = startX[i];
-            params.y = dp(650);
+            params.x = prefs.getInt("x" + i, startX[i]);
+            params.y = prefs.getInt("y" + i, dp(650));
             saltoMarkerParams[i] = params;
             refreshScreenSize();
             params.x = clamp(params.x, 0, Math.max(0, screenWidth - params.width));
             params.y = clamp(params.y, 0, Math.max(0, screenHeight - params.height));
+            params.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+            point.setVisibility(View.GONE);
             wm.addView(point, params);
             makeSaltoMarkerDraggable(point, params, index);
         }
         AutoClickService service = AutoClickService.getInstance();
         if (service != null) updateSaltoPositions(service);
+    }
+
+    private void setSaltoMarkersVisible(boolean visible) {
+        saltoMarkersVisible = visible;
+        for (int i = 0; i < saltoMarkers.length; i++) {
+            TextView point = saltoMarkers[i];
+            WindowManager.LayoutParams params = saltoMarkerParams[i];
+            if (point == null || params == null) continue;
+            if (visible) {
+                params.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+                point.setVisibility(View.VISIBLE);
+            } else {
+                params.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+                point.setVisibility(View.GONE);
+            }
+            try { wm.updateViewLayout(point, params); }
+            catch (IllegalArgumentException ignored) { }
+        }
     }
 
     private void updateSaltoPositions(AutoClickService service) {
@@ -1011,6 +1045,10 @@ public class FloatingPanelService extends Service {
                                     params.x + params.width / 2,
                                     params.y + params.height / 2);
                         }
+                        getSharedPreferences(SALTO_PREFS, MODE_PRIVATE).edit()
+                                .putInt("x" + index, params.x)
+                                .putInt("y" + index, params.y)
+                                .apply();
                         return true;
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
