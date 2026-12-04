@@ -148,8 +148,8 @@ public class AutoClickService extends AccessibilityService {
 
             // Ambos motores usan el servicio de accesibilidad de Android.
             // Se turnan para evitar enviar gestos simultáneos.
-            if (gesturePending || clicking) {
-                handler.postDelayed(this, 35L);
+            if (gesturePending || saltoGesturePending) {
+                handler.postDelayed(this, 15L);
                 return;
             }
 
@@ -192,7 +192,11 @@ public class AutoClickService extends AccessibilityService {
     private final Runnable clickRunnable = new Runnable() {
         @Override
         public void run() {
-            if (!clicking || gesturePending) return;
+            if (!clicking) return;
+            if (gesturePending || saltoGesturePending) {
+                handler.postDelayed(this, 15L);
+                return;
+            }
             if (tapsRemaining <= 0) tapsRemaining = clicksPerPoint;
 
             final long generation = runGeneration;
