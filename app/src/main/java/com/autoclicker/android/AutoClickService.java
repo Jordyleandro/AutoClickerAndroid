@@ -25,6 +25,15 @@ public class AutoClickService extends AccessibilityService {
     private boolean gesturePending = false;
     private long runGeneration = 0L;
 
+    // Motor SALTO: secuencia normal de tres puntos, con temporizador propio.
+    private final int[] saltoX = {250, 350, 450};
+    private final int[] saltoY = {600, 600, 600};
+    private long saltoIntervalMs = 250L;
+    private int saltoIndex = 0;
+    private boolean saltoRunning = false;
+    private boolean saltoGesturePending = false;
+    private long saltoGeneration = 0L;
+
     private long completedClicks = 0L;
     private long rateWindowStart = 0L;
     private int clicksInWindow = 0;
@@ -94,19 +103,100 @@ public class AutoClickService extends AccessibilityService {
     }
 
     public void stopClicks() {
-        // Desactivar primero el bucle para que ningún callback pueda reanudarlo.
+        // Detiene solo el motor principal; SALTO conserva su propio estado.
         clicking = false;
         runGeneration++;
         tapsRemaining = 0;
-        handler.removeCallbacksAndMessages(null);
+        handler.removeCallbacks(clickRunnable);
         gesturePending = false;
-        Log.i(TAG, "PARADA: bucle de clics detenido");
+        Log.i(TAG, "PARADA: motor principal detenido");
     }
+
+    public void setSaltoPoint(int index, int x, int y) {
+        if (index < 0 || index >= 3) return;
+        saltoX[index] = Math.max(1, x);
+        saltoY[index] = Math.max(1, y);
+    }
+
+    public void setSaltoInterval(long milliseconds) {
+        saltoIntervalMs = Math.max(100L, Math.min(5000L, milliseconds));
+    }
+
+    public void startSalto() {
+        if (instance != this || saltoRunning) return;
+        saltoRunning = true;
+        saltoIndex = 0;
+        saltoGesturePending = false;
+        saltoGeneration++;
+        handler.removeCallbacks(saltoRunnable);
+        handler.post(saltoRunnable);
+        Log.i(TAG, "SALTO iniciado");
+    }
+
+    public void stopSalto() {
+        saltoRunning = false;
+        saltoGeneration++;
+        saltoGesturePending = false;
+        handler.removeCallbacks(saltoRunnable);
+        Log.i(TAG, "SALTO detenido");
+    }
+
+    private final Runnable saltoRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!saltoRunning || saltoGesturePending) return;
+
+            // Ambos motores usan el servicio de accesibilidad de Android.
+            // Se turnan para evitar enviar gestos simultáneos.
+            if (gesturePending || saltoGesturePending) {
+                handler.postDelayed(this, 15L);
+                return;
+            }
+
+            final long generation = saltoGeneration;
+            final int point = saltoIndex;
+            Path path = new Path();
+            path.moveTo(saltoX[point], saltoY[point]);
+            GestureDescription gesture = new GestureDescription.Builder()
+                    .addStroke(new GestureDescription.StrokeDescription(
+                            path, 0L, GESTURE_DURATION_MS))
+                    .build();
+
+            saltoGesturePending = true;
+            boolean accepted = dispatchGesture(gesture, new GestureResultCallback() {
+                @Override
+                public void onCompleted(GestureDescription description) {
+                    if (generation != saltoGeneration) return;
+                    saltoGesturePending = false;
+                    saltoIndex = (saltoIndex + 1) % 3;
+                    if (saltoRunning) handler.postDelayed(saltoRunnable, saltoIntervalMs);
+                }
+
+                @Override
+                public void onCancelled(GestureDescription description) {
+                    if (generation != saltoGeneration) return;
+                    saltoGesturePending = false;
+                    if (saltoRunning) handler.postDelayed(saltoRunnable, 60L);
+                }
+            }, handler);
+
+            if (!accepted) {
+                saltoGesturePending = false;
+                if (saltoRunning && generation == saltoGeneration) {
+                    handler.postDelayed(this, 60L);
+                }
+            }
+        }
+    };
 
     private final Runnable clickRunnable = new Runnable() {
         @Override
         public void run() {
-            if (!clicking || gesturePending) return;
+            if (!clicking) return;
+            if (gesturePending || saltoGesturePending) {
+                handler.postDelayed(this, 15L);
+                return;
+            }
             if (tapsRemaining <= 0) tapsRemaining = clicksPerPoint;
 
             final long generation = runGeneration;

@@ -39,6 +39,10 @@ public class FloatingPanelService extends Service {
     private LinearLayout miniBubble;
 
     private TextView marker;
+    private final TextView[] saltoMarkers = new TextView[3];
+    private final WindowManager.LayoutParams[] saltoMarkerParams =
+            new WindowManager.LayoutParams[3];
+    private int saltoIntervalMs = 250;
     private TextView totalClicksLabel;
     private TextView actualSpeedLabel;
     private TextView configuredSpeedLabel;
@@ -118,6 +122,7 @@ public class FloatingPanelService extends Service {
 
         createPanel(type);
         createMarker(type);
+        createSaltoMarkers(type);
     }
 
     private void refreshScreenSize() {
@@ -260,6 +265,66 @@ public class FloatingPanelService extends Service {
         coordinateLabel.setTextSize(13);
         coordinateLabel.setText("Coordenadas   X: 300    Y: 500");
         content.addView(coordinateLabel);
+
+        TextView saltoTitle = new TextView(this);
+        saltoTitle.setText("SALTO – 3 PUNTOS INDEPENDIENTES");
+        saltoTitle.setTextColor(Color.CYAN);
+        saltoTitle.setTextSize(15);
+        saltoTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        content.addView(saltoTitle);
+
+        TextView saltoHelp = new TextView(this);
+        saltoHelp.setText("Arrastra los círculos 1, 2 y 3 a sus posiciones. Clic normal, uno por punto.");
+        saltoHelp.setTextColor(Color.WHITE);
+        saltoHelp.setTextSize(12);
+        content.addView(saltoHelp);
+
+        TextView saltoSpeedLabel = new TextView(this);
+        saltoSpeedLabel.setTextColor(Color.YELLOW);
+        saltoSpeedLabel.setText("Intervalo SALTO: " + saltoIntervalMs + " ms");
+        content.addView(saltoSpeedLabel);
+
+        SeekBar saltoSpeedSeek = new SeekBar(this);
+        saltoSpeedSeek.setMax(900);
+        saltoSpeedSeek.setProgress(saltoIntervalMs - 100);
+        content.addView(saltoSpeedSeek, new LinearLayout.LayoutParams(-1, dp(40)));
+        saltoSpeedSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (!fromUser) return;
+                saltoIntervalMs = progress + 100;
+                saltoSpeedLabel.setText("Intervalo SALTO: " + saltoIntervalMs + " ms");
+                AutoClickService service = AutoClickService.getInstance();
+                if (service != null) service.setSaltoInterval(saltoIntervalMs);
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) { }
+            @Override public void onStopTrackingTouch(SeekBar seekBar) { }
+        });
+
+        LinearLayout saltoButtons = new LinearLayout(this);
+        saltoButtons.setOrientation(LinearLayout.HORIZONTAL);
+        Button startSalto = new Button(this);
+        startSalto.setText("▶ INICIAR SALTO");
+        startSalto.setTextColor(Color.GREEN);
+        saltoButtons.addView(startSalto, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        Button stopSalto = new Button(this);
+        stopSalto.setText("■ DETENER SALTO");
+        stopSalto.setTextColor(Color.RED);
+        saltoButtons.addView(stopSalto, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        content.addView(saltoButtons);
+        startSalto.setOnClickListener(v -> {
+            AutoClickService service = AutoClickService.getInstance();
+            if (service == null) {
+                Toast.makeText(this, "Activa primero el servicio de accesibilidad", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            service.setSaltoInterval(saltoIntervalMs);
+            updateSaltoPositions(service);
+            service.startSalto();
+        });
+        stopSalto.setOnClickListener(v -> {
+            AutoClickService service = AutoClickService.getInstance();
+            if (service != null) service.stopSalto();
+        });
 
         configuredSpeedLabel = new TextView(this);
         configuredSpeedLabel.setTextColor(Color.YELLOW);
@@ -848,6 +913,93 @@ public class FloatingPanelService extends Service {
         updateClickPosition();
     }
 
+    private void createSaltoMarkers(int type) {
+        int[] colors = {Color.rgb(40, 150, 255), Color.rgb(40, 210, 100), Color.rgb(190, 90, 255)};
+        int[] startX = {dp(180), dp(250), dp(320)};
+        for (int i = 0; i < 3; i++) {
+            final int index = i;
+            TextView point = new TextView(this);
+            point.setText("S" + (i + 1));
+            point.setTextColor(Color.WHITE);
+            point.setTextSize(11);
+            point.setGravity(Gravity.CENTER);
+            GradientDrawable shape = new GradientDrawable();
+            shape.setColor(Color.argb(70, 0, 0, 0));
+            shape.setShape(GradientDrawable.OVAL);
+            shape.setStroke(dp(3), colors[i]);
+            point.setBackground(shape);
+            saltoMarkers[i] = point;
+
+            WindowManager.LayoutParams params = new WindowManager.LayoutParams(
+                    dp(42), dp(42), type,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT
+            );
+            params.gravity = Gravity.TOP | Gravity.START;
+            params.x = startX[i];
+            params.y = dp(650);
+            saltoMarkerParams[i] = params;
+            refreshScreenSize();
+            params.x = clamp(params.x, 0, Math.max(0, screenWidth - params.width));
+            params.y = clamp(params.y, 0, Math.max(0, screenHeight - params.height));
+            wm.addView(point, params);
+            makeSaltoMarkerDraggable(point, params, index);
+        }
+        AutoClickService service = AutoClickService.getInstance();
+        if (service != null) updateSaltoPositions(service);
+    }
+
+    private void updateSaltoPositions(AutoClickService service) {
+        for (int i = 0; i < 3; i++) {
+            WindowManager.LayoutParams params = saltoMarkerParams[i];
+            if (params == null) continue;
+            service.setSaltoPoint(i,
+                    params.x + params.width / 2,
+                    params.y + params.height / 2);
+        }
+    }
+
+    private void makeSaltoMarkerDraggable(
+            View view, WindowManager.LayoutParams params, int index) {
+        view.setOnTouchListener(new View.OnTouchListener() {
+            private float startX, startY;
+            private int originalX, originalY;
+            @Override public boolean onTouch(View v, MotionEvent event) {
+                switch (event.getAction()) {
+                    case MotionEvent.ACTION_DOWN:
+                        refreshScreenSize();
+                        startX = event.getRawX();
+                        startY = event.getRawY();
+                        originalX = params.x;
+                        originalY = params.y;
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        refreshScreenSize();
+                        params.x = clamp(originalX + Math.round(event.getRawX() - startX),
+                                0, Math.max(0, screenWidth - params.width));
+                        params.y = clamp(originalY + Math.round(event.getRawY() - startY),
+                                0, Math.max(0, screenHeight - params.height));
+                        try { wm.updateViewLayout(view, params); }
+                        catch (IllegalArgumentException ignored) { return true; }
+                        AutoClickService service = AutoClickService.getInstance();
+                        if (service != null) {
+                            service.setSaltoPoint(index,
+                                    params.x + params.width / 2,
+                                    params.y + params.height / 2);
+                        }
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        return true;
+                    default:
+                        return true;
+                }
+            }
+        });
+    }
+
     private void keepMarkerInsideScreen() {
         refreshScreenSize();
         if (markerParams == null) return;
@@ -987,11 +1139,13 @@ public class FloatingPanelService extends Service {
         if (wm != null) {
             removeViewSafely(panel);
             removeViewSafely(marker);
+            for (TextView saltoMarker : saltoMarkers) removeViewSafely(saltoMarker);
             removeViewSafely(miniBubble);
         }
 
         panel = null;
         marker = null;
+        for (int i = 0; i < saltoMarkers.length; i++) saltoMarkers[i] = null;
         miniBubble = null;
 
         super.onDestroy();
