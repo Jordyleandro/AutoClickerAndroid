@@ -456,7 +456,6 @@ public class FloatingPanelService extends Service {
         service.startClicks();
         updatePanelStatus(true);
 
-        setMarkerTouchable(false);
 
         Toast.makeText(
                 this, "Clics iniciados", Toast.LENGTH_SHORT
@@ -470,7 +469,6 @@ public class FloatingPanelService extends Service {
         }
         updatePanelStatus(false);
 
-        setMarkerTouchable(true);
 
         Toast.makeText(
                 this, "Clics detenidos", Toast.LENGTH_SHORT
@@ -481,25 +479,6 @@ public class FloatingPanelService extends Service {
         if (statusTitle != null) {
             statusTitle.setText(running ? "AUTOCLICK Activado" : "AUTOCLICK Desactivado");
             statusTitle.setTextColor(running ? Color.GREEN : Color.RED);
-        }
-    }
-
-    private void setMarkerTouchable(boolean touchable) {
-        if (marker == null || markerParams == null || wm == null) return;
-
-        int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
-
-        if (!touchable) {
-            flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-        }
-
-        markerParams.flags = flags;
-
-        try {
-            wm.updateViewLayout(marker, markerParams);
-        } catch (IllegalArgumentException ignored) {
         }
     }
 
@@ -1117,16 +1096,8 @@ public class FloatingPanelService extends Service {
                         params.x = originalX + dx;
                         params.y = originalY + dy;
 
-                        int maxX;
-                        int maxY;
-
-                        if (view == marker) {
-                            maxX = Math.max(0, screenWidth - params.width);
-                            maxY = Math.max(0, screenHeight - params.height);
-                        } else {
-                            maxX = Math.max(0, screenWidth - panelWidth);
-                            maxY = Math.max(0, screenHeight - panelHeight);
-                        }
+                        int maxX = Math.max(0, screenWidth - panelWidth);
+                        int maxY = Math.max(0, screenHeight - panelHeight);
 
                         params.x = clamp(params.x, 0, maxX);
                         params.y = clamp(params.y, 0, maxY);
@@ -1137,9 +1108,6 @@ public class FloatingPanelService extends Service {
                             return true;
                         }
 
-                        if (view == marker) {
-                            updateClickPosition();
-                        }
                         return true;
 
                     case MotionEvent.ACTION_UP:
