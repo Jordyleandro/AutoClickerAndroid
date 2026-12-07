@@ -39,7 +39,12 @@ public class FloatingPanelService extends Service {
     private LinearLayout content;
     private LinearLayout miniBubble;
 
-    private TextView marker;
+    private View coordinatePicker;
+    private WindowManager.LayoutParams coordinatePickerParams;
+    private final Handler coordinatePickerHandler = new Handler(Looper.getMainLooper());
+    private static final String COORDINATE_PREFS = "fixed_click_coordinate";
+    private int selectedX;
+    private int selectedY;
     private final TextView[] saltoMarkers = new TextView[1];
     private final WindowManager.LayoutParams[] saltoMarkerParams =
             new WindowManager.LayoutParams[1];
@@ -54,10 +59,8 @@ public class FloatingPanelService extends Service {
     private Button[] clickCountButtons;
 
     private WindowManager.LayoutParams panelParams;
-    private WindowManager.LayoutParams markerParams;
     private WindowManager.LayoutParams miniParams;
 
-    private int markerSize = 48;
     private int clicksPerSecond = 90;
     private int clicksPerPoint = 1;
     private int multiInterval = 1;
@@ -124,7 +127,10 @@ public class FloatingPanelService extends Service {
         panelParams.y = dp(120);
 
         createPanel(type);
-        createMarker(type);
+        SharedPreferences coordinatePrefs = getSharedPreferences(COORDINATE_PREFS, MODE_PRIVATE);
+        selectedX = coordinatePrefs.getInt("x", dp(324));
+        selectedY = coordinatePrefs.getInt("y", dp(524));
+        updateClickPosition();
         createSaltoMarkers(type);
     }
 
@@ -266,8 +272,14 @@ public class FloatingPanelService extends Service {
         coordinateLabel = new TextView(this);
         coordinateLabel.setTextColor(Color.CYAN);
         coordinateLabel.setTextSize(13);
-        coordinateLabel.setText("Coordenadas   X: 300    Y: 500");
+        coordinateLabel.setText("Coordenada fija   X: " + selectedX + "    Y: " + selectedY);
         content.addView(coordinateLabel);
+
+        Button chooseCoordinate = new Button(this);
+        chooseCoordinate.setText("FIJAR COORDENADA");
+        chooseCoordinate.setTextColor(Color.CYAN);
+        chooseCoordinate.setOnClickListener(v -> beginCoordinateSelection());
+        content.addView(chooseCoordinate, new LinearLayout.LayoutParams(-1, dp(42)));
 
         Button toggleSaltoMarkers = new Button(this);
         toggleSaltoMarkers.setText("MOSTRAR PUNTO SALTO");
@@ -388,46 +400,6 @@ public class FloatingPanelService extends Service {
             @Override public void onStopTrackingTouch(SeekBar seekBar) { }
         });
         content.addView(multiSeek);
-
-        TextView markerLabel = new TextView(this);
-        markerLabel.setTextColor(Color.WHITE);
-        markerLabel.setText("Tamaño del anillo");
-        content.addView(markerLabel);
-
-        SeekBar markerSizeSeek = new SeekBar(this);
-        markerSizeSeek.setMax(100);
-        markerSizeSeek.setProgress(markerSize - 20);
-        markerSizeSeek.setOnSeekBarChangeListener(
-                new SeekBar.OnSeekBarChangeListener() {
-                    @Override
-                    public void onProgressChanged(
-                            SeekBar seekBar, int progress, boolean fromUser
-                    ) {
-                        markerSize = progress + 20;
-
-                        if (marker != null && markerParams != null) {
-                            markerParams.width = dp(markerSize);
-                            markerParams.height = dp(markerSize);
-                            keepMarkerInsideScreen();
-
-                            try {
-                                wm.updateViewLayout(marker, markerParams);
-                            } catch (IllegalArgumentException ignored) {
-                            }
-                            updateClickPosition();
-                        }
-                    }
-
-                    @Override
-                    public void onStartTrackingTouch(SeekBar seekBar) {
-                    }
-
-                    @Override
-                    public void onStopTrackingTouch(SeekBar seekBar) {
-                    }
-                }
-        );
-        content.addView(markerSizeSeek);
 
         Button close = new Button(this);
         close.setText("✕ Cerrar panel");
@@ -919,38 +891,6 @@ public class FloatingPanelService extends Service {
         });
     }
 
-    private void createMarker(int type) {
-        marker = new TextView(this);
-        marker.setGravity(Gravity.CENTER);
-
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(Color.TRANSPARENT);
-        background.setShape(GradientDrawable.OVAL);
-        background.setStroke(dp(4), Color.YELLOW);
-        marker.setBackground(background);
-
-        markerParams = new WindowManager.LayoutParams(
-                dp(markerSize),
-                dp(markerSize),
-                type,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                PixelFormat.TRANSLUCENT
-        );
-
-        markerParams.gravity = Gravity.TOP | Gravity.START;
-        markerParams.x = dp(300);
-        markerParams.y = dp(500);
-
-        refreshScreenSize();
-        keepMarkerInsideScreen();
-
-        wm.addView(marker, markerParams);
-        makeDraggable(marker, markerParams, marker);
-        updateClickPosition();
-    }
-
     private void createSaltoMarkers(int type) {
         SharedPreferences prefs = getSharedPreferences(SALTO_PREFS, MODE_PRIVATE);
         int[] colors = {Color.rgb(40, 150, 255)};
@@ -1063,22 +1003,6 @@ public class FloatingPanelService extends Service {
         });
     }
 
-    private void keepMarkerInsideScreen() {
-        refreshScreenSize();
-        if (markerParams == null) return;
-
-        markerParams.x = clamp(
-                markerParams.x,
-                0,
-                Math.max(0, screenWidth - markerParams.width)
-        );
-        markerParams.y = clamp(
-                markerParams.y,
-                0,
-                Math.max(0, screenHeight - markerParams.height)
-        );
-    }
-
     private void keepPanelInsideScreen() {
         refreshScreenSize();
         if (panelParams == null) return;
@@ -1096,18 +1020,71 @@ public class FloatingPanelService extends Service {
     }
 
     private void updateClickPosition() {
-        if (marker == null || markerParams == null) return;
-
-        int x = markerParams.x + markerParams.width / 2;
-        int y = markerParams.y + markerParams.height / 2;
-
+        if (selectedX <= 0 || selectedY <= 0) return;
         if (coordinateLabel != null) {
-            coordinateLabel.setText("Coordenadas   X: " + x + "    Y: " + y);
+            coordinateLabel.setText("Coordenada fija   X: " + selectedX + "    Y: " + selectedY);
         }
         AutoClickService service = AutoClickService.getInstance();
-        if (service != null) {
-            service.setPosition(x, y);
+        if (service != null) service.setPosition(selectedX, selectedY);
+    }
+
+    private void beginCoordinateSelection() {
+        if (coordinatePicker != null || wm == null) return;
+
+        FrameLayout picker = new FrameLayout(this);
+        picker.setBackgroundColor(Color.TRANSPARENT);
+        picker.setClickable(true);
+        picker.setOnTouchListener((view, event) -> {
+            if (event.getAction() == MotionEvent.ACTION_UP) {
+                selectedX = Math.max(1, Math.round(event.getRawX()));
+                selectedY = Math.max(1, Math.round(event.getRawY()));
+                getSharedPreferences(COORDINATE_PREFS, MODE_PRIVATE).edit()
+                        .putInt("x", selectedX)
+                        .putInt("y", selectedY)
+                        .apply();
+                updateClickPosition();
+                finishCoordinateSelection();
+                Toast.makeText(this, "Coordenada fija guardada", Toast.LENGTH_SHORT).show();
+            }
+            return true;
+        });
+
+        int type = Build.VERSION.SDK_INT >= 26
+                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                : WindowManager.LayoutParams.TYPE_PHONE;
+        coordinatePickerParams = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                type,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+        );
+        coordinatePickerParams.gravity = Gravity.TOP | Gravity.START;
+        coordinatePicker = picker;
+        if (panel != null) panel.setVisibility(View.GONE);
+        try {
+            wm.addView(coordinatePicker, coordinatePickerParams);
+            coordinatePickerHandler.removeCallbacks(coordinatePickerTimeout);
+            coordinatePickerHandler.postDelayed(coordinatePickerTimeout, 15000L);
+            Toast.makeText(this, "Toca una vez el lugar para fijar la coordenada", Toast.LENGTH_LONG).show();
+        } catch (RuntimeException error) {
+            finishCoordinateSelection();
+            Toast.makeText(this, "No se pudo activar la selección", Toast.LENGTH_SHORT).show();
         }
+    }
+
+    private final Runnable coordinatePickerTimeout = () -> {
+        finishCoordinateSelection();
+        Toast.makeText(this, "Selección cancelada", Toast.LENGTH_SHORT).show();
+    };
+
+    private void finishCoordinateSelection() {
+        coordinatePickerHandler.removeCallbacks(coordinatePickerTimeout);
+        removeViewSafely(coordinatePicker);
+        coordinatePicker = null;
+        coordinatePickerParams = null;
+        if (panel != null && !minimized) panel.setVisibility(View.VISIBLE);
     }
 
     private void makeDraggable(
@@ -1208,13 +1185,14 @@ public class FloatingPanelService extends Service {
 
         if (wm != null) {
             removeViewSafely(panel);
-            removeViewSafely(marker);
+            removeViewSafely(coordinatePicker);
             for (TextView saltoMarker : saltoMarkers) removeViewSafely(saltoMarker);
             removeViewSafely(miniBubble);
         }
 
+        coordinatePickerHandler.removeCallbacks(coordinatePickerTimeout);
         panel = null;
-        marker = null;
+        coordinatePicker = null;
         for (int i = 0; i < saltoMarkers.length; i++) saltoMarkers[i] = null;
         miniBubble = null;
 
