@@ -211,17 +211,17 @@ public class ScreenCaptureService extends Service {
                                             + tracked.size());
 
                             StringBuilder details = new StringBuilder();
-                            details.append("Regiones detectadas: ").append(detections.size()).append("\\n");
+                            details.append("Regiones detectadas: ").append(detections.size()).append("\n");
                             int shown = Math.min(tracked.size(), 6);
                             for (int i = 0; i < shown; i++) {
                                 VisualTrackManager.Track track = tracked.get(i);
                                 details.append("#").append(track.id)
                                         .append("  X: ").append(track.centerX)
                                         .append("  Y: ").append(track.centerY)
-                                        .append("\\n");
+                                        .append("\n");
                             }
                             if (tracked.size() > shown) {
-                                details.append("+ ").append(tracked.size() - shown).append(" más\\n");
+                                details.append("+ ").append(tracked.size() - shown).append(" más\n");
                             }
                             if (tracked.isEmpty()) {
                                 details.append("No hay regiones de color que cumplan el filtro.");
