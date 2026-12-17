@@ -2,6 +2,8 @@ package com.autoclicker.android;
 
 import android.app.Service;
 import android.content.Intent;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
 import android.graphics.Color;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -56,6 +58,18 @@ public class FloatingPanelService extends Service {
     private TextView configuredSpeedLabel;
     private TextView clickCountLabel;
     private TextView statusTitle;
+    private TextView visualTrackingStatus;
+    private TextView visualTrackingResults;
+    private boolean trackingReceiverRegistered = false;
+    private final BroadcastReceiver trackingReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context context, Intent intent) {
+            if (intent == null || !ScreenCaptureService.ACTION_TRACKING_UPDATE.equals(intent.getAction())) return;
+            String status = intent.getStringExtra(ScreenCaptureService.EXTRA_TRACKING_STATUS);
+            String details = intent.getStringExtra(ScreenCaptureService.EXTRA_TRACKING_DETAILS);
+            if (visualTrackingStatus != null && status != null) visualTrackingStatus.setText(status);
+            if (visualTrackingResults != null && details != null) visualTrackingResults.setText(details);
+        }
+    };
     private Button[] clickCountButtons;
 
     private WindowManager.LayoutParams panelParams;
@@ -127,6 +141,13 @@ public class FloatingPanelService extends Service {
         panelParams.y = dp(120);
 
         createPanel(type);
+        IntentFilter trackingFilter = new IntentFilter(ScreenCaptureService.ACTION_TRACKING_UPDATE);
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(trackingReceiver, trackingFilter, android.content.Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(trackingReceiver, trackingFilter);
+        }
+        trackingReceiverRegistered = true;
         SharedPreferences coordinatePrefs = getSharedPreferences(COORDINATE_PREFS, MODE_PRIVATE);
         selectedX = coordinatePrefs.getInt("x", dp(324));
         selectedY = coordinatePrefs.getInt("y", dp(524));
@@ -239,11 +260,17 @@ public class FloatingPanelService extends Service {
         start.setOnClickListener(v -> startClicks());
         stop.setOnClickListener(v -> stopClicks());
 
-        TextView visualTrackingStatus = new TextView(this);
+        visualTrackingStatus = new TextView(this);
         visualTrackingStatus.setTextColor(Color.CYAN);
         visualTrackingStatus.setTextSize(13);
         visualTrackingStatus.setText("Seguimiento visual: detenido");
         content.addView(visualTrackingStatus);
+
+        visualTrackingResults = new TextView(this);
+        visualTrackingResults.setTextColor(Color.WHITE);
+        visualTrackingResults.setTextSize(12);
+        visualTrackingResults.setText("Esperando datos de captura...");
+        content.addView(visualTrackingResults);
 
         Button startVisualTracking = new Button(this);
         startVisualTracking.setText("SEGUIMIENTO VISUAL");
@@ -262,6 +289,7 @@ public class FloatingPanelService extends Service {
         stopVisualTracking.setOnClickListener(v -> {
             stopService(new Intent(this, ScreenCaptureService.class));
             visualTrackingStatus.setText("Seguimiento visual: detenido");
+            if (visualTrackingResults != null) visualTrackingResults.setText("Seguimiento detenido.");
         });
         content.addView(stopVisualTracking, new LinearLayout.LayoutParams(-1, dp(40)));
 
@@ -1071,6 +1099,10 @@ public class FloatingPanelService extends Service {
         try {
             wm.addView(coordinatePicker, coordinatePickerParams);
             coordinatePickerHandler.removeCallbacks(coordinatePickerTimeout);
+        if (trackingReceiverRegistered) {
+            try { unregisterReceiver(trackingReceiver); } catch (IllegalArgumentException ignored) { }
+            trackingReceiverRegistered = false;
+        }
             coordinatePickerHandler.postDelayed(coordinatePickerTimeout, 15000L);
             Toast.makeText(this, "Toca una vez el lugar para fijar la coordenada", Toast.LENGTH_LONG).show();
         } catch (RuntimeException error) {
