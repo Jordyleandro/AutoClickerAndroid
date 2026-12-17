@@ -260,13 +260,7 @@ public class FloatingPanelService extends Service {
         stopVisualTracking.setText("DETENER SEGUIMIENTO");
         stopVisualTracking.setTextColor(Color.RED);
         stopVisualTracking.setOnClickListener(v -> {
-            Intent stopIntent = new Intent(this, ScreenCaptureService.class);
-            stopIntent.setAction(ScreenCaptureService.ACTION_STOP);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                startForegroundService(stopIntent);
-            } else {
-                startService(stopIntent);
-            }
+            stopService(new Intent(this, ScreenCaptureService.class));
             visualTrackingStatus.setText("Seguimiento visual: detenido");
         });
         content.addView(stopVisualTracking, new LinearLayout.LayoutParams(-1, dp(40)));
