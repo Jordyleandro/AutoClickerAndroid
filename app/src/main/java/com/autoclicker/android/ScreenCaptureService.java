@@ -55,6 +55,7 @@ public class ScreenCaptureService extends Service {
 
     private long lastAnalysisTime = 0L;
     private boolean processingImage = false;
+    private final VisualTrackManager visualTracker = new VisualTrackManager();
 
     @Override
     public void onCreate() {
@@ -199,17 +200,20 @@ public class ScreenCaptureService extends Service {
                             List<Detection> detections =
                                     analyzeImage(image);
 
-                            Log.i(TAG,
-                                    "Análisis terminado. Posibles zonas: "
-                                            + detections.size());
+                            List<VisualTrackManager.Track> tracked =
+                                    visualTracker.update(detections, now);
 
-                            for (Detection d : detections) {
+                            Log.i(TAG,
+                                    "Seguimiento visual: regiones candidatas="
+                                            + tracked.size());
+
+                            for (VisualTrackManager.Track track : tracked) {
                                 Log.i(TAG,
-                                        "Zona candidata: centro X="
-                                                + d.centerX
-                                                + ", Y=" + d.centerY
-                                                + ", ancho=" + d.width
-                                                + ", alto=" + d.height);
+                                        "Región #" + track.id
+                                                + " X=" + track.centerX
+                                                + ", Y=" + track.centerY
+                                                + ", ancho=" + track.width
+                                                + ", alto=" + track.height);
                             }
                         } catch (Exception e) {
                             Log.e(TAG,
@@ -397,7 +401,7 @@ public class ScreenCaptureService extends Service {
         return max > 95 && (max - min) > 45;
     }
 
-    private static class Detection {
+    static class Detection {
         final int centerX;
         final int centerY;
         final int width;
@@ -412,6 +416,7 @@ public class ScreenCaptureService extends Service {
     }
 
     private void releaseCaptureResources() {
+        visualTracker.reset();
         if (imageReader != null) {
             imageReader.setOnImageAvailableListener(null, null);
         }
