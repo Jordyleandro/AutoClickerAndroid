@@ -239,6 +239,38 @@ public class FloatingPanelService extends Service {
         start.setOnClickListener(v -> startClicks());
         stop.setOnClickListener(v -> stopClicks());
 
+        TextView visualTrackingStatus = new TextView(this);
+        visualTrackingStatus.setTextColor(Color.CYAN);
+        visualTrackingStatus.setTextSize(13);
+        visualTrackingStatus.setText("Seguimiento visual: detenido");
+        content.addView(visualTrackingStatus);
+
+        Button startVisualTracking = new Button(this);
+        startVisualTracking.setText("SEGUIMIENTO VISUAL");
+        startVisualTracking.setTextColor(Color.CYAN);
+        startVisualTracking.setOnClickListener(v -> {
+            Intent permissionIntent = new Intent(this, CapturePermissionActivity.class);
+            permissionIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(permissionIntent);
+            visualTrackingStatus.setText("Seguimiento visual: esperando permiso");
+        });
+        content.addView(startVisualTracking, new LinearLayout.LayoutParams(-1, dp(42)));
+
+        Button stopVisualTracking = new Button(this);
+        stopVisualTracking.setText("DETENER SEGUIMIENTO");
+        stopVisualTracking.setTextColor(Color.RED);
+        stopVisualTracking.setOnClickListener(v -> {
+            Intent stopIntent = new Intent(this, ScreenCaptureService.class);
+            stopIntent.setAction(ScreenCaptureService.ACTION_STOP);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(stopIntent);
+            } else {
+                startService(stopIntent);
+            }
+            visualTrackingStatus.setText("Seguimiento visual: detenido");
+        });
+        content.addView(stopVisualTracking, new LinearLayout.LayoutParams(-1, dp(40)));
+
         clickCountLabel = new TextView(this);
         clickCountLabel.setTextColor(Color.RED);
         clickCountLabel.setTextSize(15);
