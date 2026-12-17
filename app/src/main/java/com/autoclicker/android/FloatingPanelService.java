@@ -1099,10 +1099,6 @@ public class FloatingPanelService extends Service {
         try {
             wm.addView(coordinatePicker, coordinatePickerParams);
             coordinatePickerHandler.removeCallbacks(coordinatePickerTimeout);
-        if (trackingReceiverRegistered) {
-            try { unregisterReceiver(trackingReceiver); } catch (IllegalArgumentException ignored) { }
-            trackingReceiverRegistered = false;
-        }
             coordinatePickerHandler.postDelayed(coordinatePickerTimeout, 15000L);
             Toast.makeText(this, "Toca una vez el lugar para fijar la coordenada", Toast.LENGTH_LONG).show();
         } catch (RuntimeException error) {
@@ -1217,6 +1213,10 @@ public class FloatingPanelService extends Service {
         }
 
         coordinatePickerHandler.removeCallbacks(coordinatePickerTimeout);
+        if (trackingReceiverRegistered) {
+            try { unregisterReceiver(trackingReceiver); } catch (IllegalArgumentException ignored) { }
+            trackingReceiverRegistered = false;
+        }
         panel = null;
         coordinatePicker = null;
         for (int i = 0; i < saltoMarkers.length; i++) saltoMarkers[i] = null;
