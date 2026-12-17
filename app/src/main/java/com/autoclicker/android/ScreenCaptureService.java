@@ -38,6 +38,9 @@ public class ScreenCaptureService extends Service {
 
     public static final String EXTRA_RESULT_CODE = "result_code";
     public static final String EXTRA_RESULT_DATA = "result_data";
+    public static final String ACTION_TRACKING_UPDATE = "com.autoclicker.android.TRACKING_UPDATE";
+    public static final String EXTRA_TRACKING_STATUS = "tracking_status";
+    public static final String EXTRA_TRACKING_DETAILS = "tracking_details";
 
     private static final String TAG = "ScreenCaptureService";
     private static final int NOTIFICATION_ID = 902;
@@ -55,6 +58,7 @@ public class ScreenCaptureService extends Service {
 
     private long lastAnalysisTime = 0L;
     private boolean processingImage = false;
+    private final VisualTrackManager visualTracker = new VisualTrackManager();
 
     @Override
     public void onCreate() {
@@ -199,17 +203,40 @@ public class ScreenCaptureService extends Service {
                             List<Detection> detections =
                                     analyzeImage(image);
 
-                            Log.i(TAG,
-                                    "Análisis terminado. Posibles zonas: "
-                                            + detections.size());
+                            List<VisualTrackManager.Track> tracked =
+                                    visualTracker.update(detections, now);
 
-                            for (Detection d : detections) {
+                            Log.i(TAG,
+                                    "Seguimiento visual: regiones candidatas="
+                                            + tracked.size());
+
+                            StringBuilder details = new StringBuilder();
+                            details.append("Regiones detectadas: ").append(detections.size()).append("\n");
+                            int shown = Math.min(tracked.size(), 6);
+                            for (int i = 0; i < shown; i++) {
+                                VisualTrackManager.Track track = tracked.get(i);
+                                details.append("#").append(track.id)
+                                        .append("  X: ").append(track.centerX)
+                                        .append("  Y: ").append(track.centerY)
+                                        .append("\n");
+                            }
+                            if (tracked.size() > shown) {
+                                details.append("+ ").append(tracked.size() - shown).append(" más\n");
+                            }
+                            if (tracked.isEmpty()) {
+                                details.append("No hay regiones de color que cumplan el filtro.");
+                            }
+                            publishTrackingUpdate(
+                                    "Seguimiento visual: ACTIVO | regiones: " + tracked.size(),
+                                    details.toString());
+
+                            for (VisualTrackManager.Track track : tracked) {
                                 Log.i(TAG,
-                                        "Zona candidata: centro X="
-                                                + d.centerX
-                                                + ", Y=" + d.centerY
-                                                + ", ancho=" + d.width
-                                                + ", alto=" + d.height);
+                                        "Región #" + track.id
+                                                + " X=" + track.centerX
+                                                + ", Y=" + track.centerY
+                                                + ", ancho=" + track.width
+                                                + ", alto=" + track.height);
                             }
                         } catch (Exception e) {
                             Log.e(TAG,
@@ -255,6 +282,8 @@ public class ScreenCaptureService extends Service {
         }
 
         Log.i(TAG, "Captura iniciada: " + width + " x " + height);
+        publishTrackingUpdate("Seguimiento visual: ACTIVO | analizando pantalla...",
+                "Captura conectada. Esperando el primer análisis...");
     }
 
     private List<Detection> analyzeImage(Image image) {
@@ -361,9 +390,9 @@ public class ScreenCaptureService extends Service {
                 int boxHeight = maxY - minY + 1;
 
                 // Filtro inicial experimental, no identifica personas.
-                if (count >= 18 && count <= 1800
-                        && boxWidth >= 3 && boxHeight >= 4
-                        && boxWidth <= 70 && boxHeight <= 110) {
+                if (count >= 8 && count <= 2600
+                        && boxWidth >= 2 && boxHeight >= 3
+                        && boxWidth <= 90 && boxHeight <= 140) {
 
                     int centerX = (minX + maxX) / 2
                             * width / ANALYSIS_WIDTH;
@@ -394,10 +423,10 @@ public class ScreenCaptureService extends Service {
         int min = Math.min(r, Math.min(g, b));
 
         // Excluye píxeles casi grises u oscuros.
-        return max > 95 && (max - min) > 45;
+        return max > 80 && (max - min) > 35;
     }
 
-    private static class Detection {
+    static class Detection {
         final int centerX;
         final int centerY;
         final int width;
@@ -412,6 +441,7 @@ public class ScreenCaptureService extends Service {
     }
 
     private void releaseCaptureResources() {
+        visualTracker.reset();
         if (imageReader != null) {
             imageReader.setOnImageAvailableListener(null, null);
         }
@@ -447,8 +477,17 @@ public class ScreenCaptureService extends Service {
     }
 
     private void stopCapture() {
+        publishTrackingUpdate("Seguimiento visual: detenido", "Captura detenida.");
         releaseCaptureResources();
         stopForeground(true);
+    }
+
+    private void publishTrackingUpdate(String status, String details) {
+        Intent update = new Intent(ACTION_TRACKING_UPDATE);
+        update.setPackage(getPackageName());
+        update.putExtra(EXTRA_TRACKING_STATUS, status);
+        update.putExtra(EXTRA_TRACKING_DETAILS, details);
+        sendBroadcast(update);
     }
 
     private void createNotificationChannel() {
