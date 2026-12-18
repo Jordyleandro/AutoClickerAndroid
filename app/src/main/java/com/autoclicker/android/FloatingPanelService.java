@@ -256,8 +256,8 @@ public class FloatingPanelService extends Service {
                 0, dp(44), 1f
         ));
 
-        start.setBackground(createActionBackground(Color.rgb(0, 190, 105)));
-        stop.setBackground(createActionBackground(Color.rgb(225, 65, 75)));
+        start.setBackground(createActionBackground(Color.rgb(0, 220, 150), Color.BLACK));
+        stop.setBackground(createActionBackground(Color.rgb(0, 220, 150), Color.BLACK));
         start.setTextColor(Color.WHITE);
         stop.setTextColor(Color.WHITE);
         start.setOnClickListener(v -> startClicks());
@@ -337,13 +337,19 @@ public class FloatingPanelService extends Service {
         LinearLayout saltoButtons = new LinearLayout(this);
         saltoButtons.setOrientation(LinearLayout.HORIZONTAL);
         Button startSalto = new Button(this);
-        startSalto.setText("▶ SALTO");
-        startSalto.setTextColor(Color.GREEN);
+        startSalto.setText("▶ INICIAR");
+        startSalto.setTextSize(13);
+        startSalto.setTextColor(Color.WHITE);
+        startSalto.setContentDescription("Iniciar SALTO");
         saltoButtons.addView(startSalto, new LinearLayout.LayoutParams(0, dp(44), 1f));
         Button stopSalto = new Button(this);
-        stopSalto.setText("■ SALTO");
-        stopSalto.setTextColor(Color.RED);
+        stopSalto.setText("■ DETENER");
+        stopSalto.setTextSize(13);
+        stopSalto.setTextColor(Color.WHITE);
+        stopSalto.setContentDescription("Detener SALTO");
         saltoButtons.addView(stopSalto, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        startSalto.setBackground(createActionBackground(Color.RED, Color.rgb(190, 25, 40)));
+        stopSalto.setBackground(createActionBackground(Color.RED, Color.rgb(190, 25, 40)));
         content.addView(saltoButtons);
         startSalto.setOnClickListener(v -> startSalto());
         stopSalto.setOnClickListener(v -> stopSalto());
@@ -538,6 +544,8 @@ public class FloatingPanelService extends Service {
         Button play = new Button(this);
         play.setText("▶");
         play.setTextSize(16);
+        play.setTextColor(Color.WHITE);
+        play.setBackground(createActionBackground(Color.rgb(0, 220, 150), Color.BLACK));
         play.setContentDescription("Iniciar clics");
         miniBubble.addView(play, new LinearLayout.LayoutParams(
                 dp(48), dp(48)
@@ -547,6 +555,8 @@ public class FloatingPanelService extends Service {
         Button stop = new Button(this);
         stop.setText("■");
         stop.setTextSize(16);
+        stop.setTextColor(Color.WHITE);
+        stop.setBackground(createActionBackground(Color.rgb(0, 220, 150), Color.BLACK));
         stop.setContentDescription("Detener clics");
         miniBubble.addView(stop, new LinearLayout.LayoutParams(
                 dp(48), dp(48)
@@ -554,20 +564,24 @@ public class FloatingPanelService extends Service {
         stop.setOnClickListener(v -> stopClicks());
 
         Button saltoPlay = new Button(this);
-        saltoPlay.setText("↑");
-        saltoPlay.setTextSize(16);
+        saltoPlay.setText("▶ S");
+        saltoPlay.setTextSize(11);
+        saltoPlay.setTextColor(Color.WHITE);
+        saltoPlay.setBackground(createActionBackground(Color.RED, Color.rgb(190, 25, 40)));
         saltoPlay.setContentDescription("Iniciar SALTO");
         miniBubble.addView(saltoPlay, new LinearLayout.LayoutParams(
-                dp(48), dp(48)
+                dp(58), dp(48)
         ));
         saltoPlay.setOnClickListener(v -> startSalto());
 
         Button saltoStop = new Button(this);
-        saltoStop.setText("↓");
-        saltoStop.setTextSize(16);
+        saltoStop.setText("■ S");
+        saltoStop.setTextSize(11);
+        saltoStop.setTextColor(Color.WHITE);
+        saltoStop.setBackground(createActionBackground(Color.RED, Color.rgb(190, 25, 40)));
         saltoStop.setContentDescription("Detener SALTO");
         miniBubble.addView(saltoStop, new LinearLayout.LayoutParams(
-                dp(48), dp(48)
+                dp(58), dp(48)
         ));
         saltoStop.setOnClickListener(v -> stopSalto());
 
@@ -741,9 +755,9 @@ public class FloatingPanelService extends Service {
         return background;
     }
 
-    private GradientDrawable createActionBackground(int accent) {
+    private GradientDrawable createActionBackground(int accent, int fillColor) {
         GradientDrawable background = new GradientDrawable();
-        background.setColor(Color.rgb(20, 31, 43));
+        background.setColor(fillColor);
         background.setCornerRadius(dp(10));
         background.setStroke(dp(2), accent);
         return background;
