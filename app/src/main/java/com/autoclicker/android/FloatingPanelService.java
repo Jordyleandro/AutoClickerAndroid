@@ -136,6 +136,7 @@ public class FloatingPanelService extends Service {
         saltoY = sp.getInt("y", saltoY);
         createPanel(type);
         updateClickPosition();
+        updateSaltoPosition();
     }
 
     private void refreshScreenSize() {
