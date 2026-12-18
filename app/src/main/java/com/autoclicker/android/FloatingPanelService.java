@@ -44,8 +44,8 @@ public class FloatingPanelService extends Service {
     private final Handler coordinatePickerHandler = new Handler(Looper.getMainLooper());
     private static final String COORDINATE_PREFS = "fixed_click_coordinate";
     private static final String SALTO_PREFS = "salto_coordinates";
-    private int selectedX = 300;
-    private int selectedY = 500;
+    private int selectedX = 324;
+    private int selectedY = 524;
     private int saltoX = 250;
     private int saltoY = 600;
     private int saltoIntervalMs = 250;
@@ -59,7 +59,6 @@ public class FloatingPanelService extends Service {
 
     private WindowManager.LayoutParams panelParams;
     private WindowManager.LayoutParams miniParams;
-
     private int clicksPerSecond = 90;
     private int clicksPerPoint = 1;
     private int multiInterval = 1;
@@ -81,11 +80,11 @@ public class FloatingPanelService extends Service {
     private final AutoClickService.StatsListener statsListener =
             (total, rate) -> {
                 if (totalClicksLabel != null) {
-                    totalClicksLabel.setText("Clics: " + total);
+                    totalClicksLabel.setText("CLICS  " + total);
                 }
                 if (actualSpeedLabel != null) {
                     actualSpeedLabel.setText(
-                            "Velocidad actual: " + rate + "/seg"
+                            "ACTUAL  " + rate + "/s"
                     );
                 }
             };
@@ -107,6 +106,10 @@ public class FloatingPanelService extends Service {
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         refreshScreenSize();
 
+        // Tamaño inicial adaptable: aprovecha la pantalla sin salirse de ella.
+        panelWidth = Math.min(dp(380), Math.max(dp(280), screenWidth - dp(24)));
+        panelHeight = Math.min(dp(560), Math.max(dp(300), screenHeight - dp(80)));
+
         int type = Build.VERSION.SDK_INT >= 26
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 : WindowManager.LayoutParams.TYPE_PHONE;
@@ -122,8 +125,8 @@ public class FloatingPanelService extends Service {
         );
 
         panelParams.gravity = Gravity.TOP | Gravity.START;
-        panelParams.x = dp(20);
-        panelParams.y = dp(120);
+        panelParams.x = dp(12);
+        panelParams.y = dp(30);
 
         SharedPreferences cp = getSharedPreferences(COORDINATE_PREFS, MODE_PRIVATE);
         selectedX = cp.getInt("x", selectedX);
@@ -149,19 +152,18 @@ public class FloatingPanelService extends Service {
     private void createPanel(int type) {
         panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(6), dp(6), dp(6), dp(4));
-        panel.setBackgroundColor(Color.BLACK);
+        panel.setPadding(dp(9), dp(8), dp(9), dp(6));
         panel.setBackground(createPanelBackground());
 
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setBackgroundColor(Color.BLACK);
+        header.setPadding(dp(4), dp(2), dp(2), dp(4));
 
         statusTitle = new TextView(this);
-        statusTitle.setText("AUTOCLICK Desactivado");
+        statusTitle.setText("SCG-92  •  DETENIDO");
         statusTitle.setTextColor(Color.RED);
-        statusTitle.setTextSize(16);
+        statusTitle.setTextSize(15);
         statusTitle.setTypeface(null, android.graphics.Typeface.BOLD);
         statusTitle.setPadding(dp(8), dp(8), dp(4), dp(8));
         statusTitle.setContentDescription("Estado y arrastre del panel");
@@ -185,15 +187,19 @@ public class FloatingPanelService extends Service {
         makeDraggable(header, panelParams, panel);
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(true);
+        scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(7), dp(6), dp(7), dp(12));
         scroll.addView(content);
 
         totalClicksLabel = new TextView(this);
-        totalClicksLabel.setTextColor(Color.rgb(0, 120, 0));
-        totalClicksLabel.setTextSize(16);
-        totalClicksLabel.setText("Clics: 0");
-        content.addView(totalClicksLabel);
+        totalClicksLabel.setTextColor(Color.WHITE);
+        totalClicksLabel.setTextSize(15);
+        totalClicksLabel.setTypeface(null, android.graphics.Typeface.BOLD);
+        totalClicksLabel.setText("CLICS  0");
         Button resetCounter = new Button(this);
         resetCounter.setText("Reset");
         resetCounter.setTextColor(Color.GREEN);
@@ -201,15 +207,28 @@ public class FloatingPanelService extends Service {
         resetCounter.setOnClickListener(v -> {
             AutoClickService service = AutoClickService.getInstance();
             if (service != null) service.resetStats();
-            totalClicksLabel.setText("Clics: 0");
+            totalClicksLabel.setText("CLICS  0");
         });
         content.addView(resetCounter, new LinearLayout.LayoutParams(dp(92), dp(38)));
 
         actualSpeedLabel = new TextView(this);
-        actualSpeedLabel.setTextColor(Color.YELLOW);
-        actualSpeedLabel.setTextSize(14);
-        actualSpeedLabel.setText("Velocidad actual: 0/seg");
-        content.addView(actualSpeedLabel);
+        actualSpeedLabel.setTextColor(Color.CYAN);
+        actualSpeedLabel.setTextSize(13);
+        actualSpeedLabel.setText("ACTUAL  0/s");
+
+        LinearLayout statsRow = new LinearLayout(this);
+        statsRow.setOrientation(LinearLayout.HORIZONTAL);
+        statsRow.setGravity(Gravity.CENTER_VERTICAL);
+        statsRow.setPadding(dp(10), dp(8), dp(10), dp(8));
+        GradientDrawable statsBackground = new GradientDrawable();
+        statsBackground.setColor(Color.rgb(18, 29, 39));
+        statsBackground.setCornerRadius(dp(11));
+        statsBackground.setStroke(dp(1), Color.rgb(0, 190, 170));
+        statsRow.setBackground(statsBackground);
+        statsRow.addView(totalClicksLabel, new LinearLayout.LayoutParams(0, -2, 1f));
+        statsRow.addView(actualSpeedLabel, new LinearLayout.LayoutParams(0, -2, 1f));
+        panel.addView(statsRow, new LinearLayout.LayoutParams(-1, -2));
+
 
         AutoClickService existing = AutoClickService.getInstance();
         if (existing != null) {
@@ -237,7 +256,10 @@ public class FloatingPanelService extends Service {
                 0, dp(44), 1f
         ));
 
-        content.addView(clickButtons);
+        start.setBackground(createActionBackground(Color.rgb(0, 190, 105)));
+        stop.setBackground(createActionBackground(Color.rgb(225, 65, 75)));
+        start.setTextColor(Color.WHITE);
+        stop.setTextColor(Color.WHITE);
         start.setOnClickListener(v -> startClicks());
         stop.setOnClickListener(v -> stopClicks());
 
@@ -316,9 +338,11 @@ public class FloatingPanelService extends Service {
         saltoButtons.setOrientation(LinearLayout.HORIZONTAL);
         Button startSalto = new Button(this);
         startSalto.setText("▶ SALTO");
+        startSalto.setTextColor(Color.GREEN);
         saltoButtons.addView(startSalto, new LinearLayout.LayoutParams(0, dp(44), 1f));
         Button stopSalto = new Button(this);
         stopSalto.setText("■ SALTO");
+        stopSalto.setTextColor(Color.RED);
         saltoButtons.addView(stopSalto, new LinearLayout.LayoutParams(0, dp(44), 1f));
         content.addView(saltoButtons);
         startSalto.setOnClickListener(v -> startSalto());
@@ -396,6 +420,13 @@ public class FloatingPanelService extends Service {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ));
 
+        // Controles principales fijos: nunca quedan ocultos al desplazar ajustes.
+        LinearLayout actionBar = new LinearLayout(this);
+        actionBar.setOrientation(LinearLayout.HORIZONTAL);
+        actionBar.setPadding(dp(2), dp(5), dp(2), dp(5));
+        actionBar.addView(clickButtons, new LinearLayout.LayoutParams(-1, dp(48)));
+        panel.addView(actionBar, new LinearLayout.LayoutParams(-1, -2));
+
         FrameLayout resizeArea = new FrameLayout(this);
         TextView resizeHandle = new TextView(this);
         resizeHandle.setText("◢");
@@ -433,6 +464,7 @@ public class FloatingPanelService extends Service {
         }
 
         updateClickPosition();
+        updateSaltoPosition();
         service.setStatsListener(statsListener);
         service.setClicksPerPoint(clicksPerPoint);
         service.setInterval(cycleIntervalMs());
@@ -460,8 +492,8 @@ public class FloatingPanelService extends Service {
 
     private void updatePanelStatus(boolean running) {
         if (statusTitle != null) {
-            statusTitle.setText(running ? "AUTOCLICK Activado" : "AUTOCLICK Desactivado");
-            statusTitle.setTextColor(running ? Color.GREEN : Color.RED);
+            statusTitle.setText(running ? "SCG-92  •  ACTIVO" : "SCG-92  •  DETENIDO");
+            statusTitle.setTextColor(running ? Color.rgb(0, 230, 130) : Color.rgb(255, 90, 95));
         }
     }
 
@@ -702,11 +734,19 @@ public class FloatingPanelService extends Service {
     }
 
     private GradientDrawable createPanelBackground() {
-        GradientDrawable fallback = new GradientDrawable();
-        fallback.setColor(Color.BLACK);
-        fallback.setCornerRadius(dp(5));
-        fallback.setStroke(dp(2), Color.rgb(0, 190, 0));
-        return fallback;
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(Color.rgb(10, 17, 26));
+        background.setCornerRadius(dp(16));
+        background.setStroke(dp(2), Color.rgb(0, 220, 150));
+        return background;
+    }
+
+    private GradientDrawable createActionBackground(int accent) {
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(Color.rgb(20, 31, 43));
+        background.setCornerRadius(dp(10));
+        background.setStroke(dp(2), accent);
+        return background;
     }
 
     private void loadRingBackgroundImage() {
@@ -838,17 +878,13 @@ public class FloatingPanelService extends Service {
 
     private void updateClickPosition() {
         if (selectedX <= 0 || selectedY <= 0) return;
-        if (coordinateLabel != null) {
-            coordinateLabel.setText("Coordenadas   X: " + selectedX + "    Y: " + selectedY);
-        }
+        if (coordinateLabel != null) coordinateLabel.setText("Coordenadas X: " + selectedX + "  Y: " + selectedY);
         AutoClickService service = AutoClickService.getInstance();
         if (service != null) service.setPosition(selectedX, selectedY);
     }
 
     private void updateSaltoPosition() {
-        if (saltoCoordinateLabel != null) {
-            saltoCoordinateLabel.setText("SALTO X: " + saltoX + "  Y: " + saltoY);
-        }
+        if (saltoCoordinateLabel != null) saltoCoordinateLabel.setText("SALTO X: " + saltoX + "  Y: " + saltoY);
         AutoClickService service = AutoClickService.getInstance();
         if (service != null) service.setSaltoPoint(0, saltoX, saltoY);
     }
@@ -856,10 +892,7 @@ public class FloatingPanelService extends Service {
     private void startSalto() {
         AutoClickService service = AutoClickService.getInstance();
         if (service == null) {
-            Toast.makeText(this, "Activa AutoClicker en Accesibilidad", Toast.LENGTH_SHORT).show();
-            Intent intent = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(intent);
+            Toast.makeText(this, "Activa primero Accesibilidad", Toast.LENGTH_SHORT).show();
             return;
         }
         service.setSaltoPoint(0, saltoX, saltoY);
@@ -887,14 +920,12 @@ public class FloatingPanelService extends Service {
                 int x = Math.max(1, Math.round(event.getRawX()));
                 int y = Math.max(1, Math.round(event.getRawY()));
                 if (selectingSaltoCoordinate) {
-                    saltoX = x;
-                    saltoY = y;
+                    saltoX = x; saltoY = y;
                     getSharedPreferences(SALTO_PREFS, MODE_PRIVATE).edit()
                             .putInt("x", saltoX).putInt("y", saltoY).apply();
                     updateSaltoPosition();
                 } else {
-                    selectedX = x;
-                    selectedY = y;
+                    selectedX = x; selectedY = y;
                     getSharedPreferences(COORDINATE_PREFS, MODE_PRIVATE).edit()
                             .putInt("x", selectedX).putInt("y", selectedY).apply();
                     updateClickPosition();
@@ -990,11 +1021,8 @@ public class FloatingPanelService extends Service {
                         params.x = originalX + dx;
                         params.y = originalY + dy;
 
-                        int maxX = Math.max(0, screenWidth - panelWidth);
-                        int maxY = Math.max(0, screenHeight - panelHeight);
-
-                        params.x = clamp(params.x, 0, maxX);
-                        params.y = clamp(params.y, 0, maxY);
+                        params.x = clamp(params.x, 0, Math.max(0, screenWidth - panelWidth));
+                        params.y = clamp(params.y, 0, Math.max(0, screenHeight - panelHeight));
 
                         try {
                             wm.updateViewLayout(view, params);
@@ -1049,6 +1077,8 @@ public class FloatingPanelService extends Service {
         coordinatePicker = null;
         miniBubble = null;
 
+        AutoClickService saltoService = AutoClickService.getInstance();
+        if (saltoService != null) saltoService.stopSalto();
         super.onDestroy();
     }
 
