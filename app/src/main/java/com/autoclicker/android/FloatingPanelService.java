@@ -521,6 +521,24 @@ public class FloatingPanelService extends Service {
         ));
         stop.setOnClickListener(v -> stopClicks());
 
+        Button saltoPlay = new Button(this);
+        saltoPlay.setText("↑");
+        saltoPlay.setTextSize(16);
+        saltoPlay.setContentDescription("Iniciar SALTO");
+        miniBubble.addView(saltoPlay, new LinearLayout.LayoutParams(
+                dp(48), dp(48)
+        ));
+        saltoPlay.setOnClickListener(v -> startSalto());
+
+        Button saltoStop = new Button(this);
+        saltoStop.setText("↓");
+        saltoStop.setTextSize(16);
+        saltoStop.setContentDescription("Detener SALTO");
+        miniBubble.addView(saltoStop, new LinearLayout.LayoutParams(
+                dp(48), dp(48)
+        ));
+        saltoStop.setOnClickListener(v -> stopSalto());
+
         Button expand = new Button(this);
         expand.setText("↗");
         expand.setTextSize(18);
