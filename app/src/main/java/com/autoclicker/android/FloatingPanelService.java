@@ -35,7 +35,7 @@ import android.widget.Toast;
 public class FloatingPanelService extends Service {
 
     private WindowManager wm;
-    private LinearLayout panel;
+    private FrameLayout panel;
     private LinearLayout content;
     private LinearLayout miniBubble;
 
@@ -76,6 +76,7 @@ public class FloatingPanelService extends Service {
     private static final int MAX_MULTI_INTERVAL = 10;
     private static final int MIN_INTERVAL_MS = 12;
     private static final int DRAG_THRESHOLD_DP = 3;
+    private static final int EDGE_LEFT = 1, EDGE_TOP = 2, EDGE_RIGHT = 4, EDGE_BOTTOM = 8;
 
     private final AutoClickService.StatsListener statsListener =
             (total, rate) -> {
@@ -150,10 +151,11 @@ public class FloatingPanelService extends Service {
     }
 
     private void createPanel(int type) {
-        panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(9), dp(8), dp(9), dp(6));
+        panel = new FrameLayout(this);
         panel.setBackground(createPanelBackground());
+        LinearLayout panelContent = new LinearLayout(this);
+        panelContent.setOrientation(LinearLayout.VERTICAL);
+        panelContent.setPadding(dp(9), dp(8), dp(9), dp(6));
 
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
@@ -182,7 +184,7 @@ public class FloatingPanelService extends Service {
         ));
         minimize.setOnClickListener(v -> minimizePanel());
 
-        panel.addView(header);
+        panelContent.addView(header);
 
         makeDraggable(header, panelParams, panel);
 
@@ -227,7 +229,7 @@ public class FloatingPanelService extends Service {
         statsRow.setBackground(statsBackground);
         statsRow.addView(totalClicksLabel, new LinearLayout.LayoutParams(0, -2, 1f));
         statsRow.addView(actualSpeedLabel, new LinearLayout.LayoutParams(0, -2, 1f));
-        panel.addView(statsRow, new LinearLayout.LayoutParams(-1, -2));
+        panelContent.addView(statsRow, new LinearLayout.LayoutParams(-1, -2));
 
 
         AutoClickService existing = AutoClickService.getInstance();
@@ -423,7 +425,7 @@ public class FloatingPanelService extends Service {
         close.setOnClickListener(v -> stopSelf());
         content.addView(close);
 
-        panel.addView(scroll, new LinearLayout.LayoutParams(
+        panelContent.addView(scroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ));
 
@@ -432,25 +434,22 @@ public class FloatingPanelService extends Service {
         actionBar.setOrientation(LinearLayout.HORIZONTAL);
         actionBar.setPadding(dp(2), dp(5), dp(2), dp(5));
         actionBar.addView(clickButtons, new LinearLayout.LayoutParams(-1, dp(48)));
-        panel.addView(actionBar, new LinearLayout.LayoutParams(-1, -2));
+        panelContent.addView(actionBar, new LinearLayout.LayoutParams(-1, -2));
 
-        FrameLayout resizeArea = new FrameLayout(this);
-        TextView resizeHandle = new TextView(this);
-        resizeHandle.setText("◢");
-        resizeHandle.setTextColor(Color.DKGRAY);
-        resizeHandle.setTextSize(25);
-        resizeHandle.setGravity(Gravity.CENTER);
+        panelContent.addView(new View(this), new LinearLayout.LayoutParams(-1, dp(12)));
+        panel.addView(panelContent, new FrameLayout.LayoutParams(-1, -1));
 
-        FrameLayout.LayoutParams handleParams =
-                new FrameLayout.LayoutParams(
-                        dp(44), dp(32), Gravity.RIGHT | Gravity.BOTTOM
-                );
-        resizeArea.addView(resizeHandle, handleParams);
-        panel.addView(resizeArea, new LinearLayout.LayoutParams(
-                -1, dp(32)
-        ));
-
-        makeResizable(resizeHandle);
+        FrameLayout resizeOverlay = new FrameLayout(this);
+        resizeOverlay.setClipChildren(false);
+        addResizeHandle(resizeOverlay, Gravity.TOP, EDGE_TOP);
+        addResizeHandle(resizeOverlay, Gravity.BOTTOM, EDGE_BOTTOM);
+        addResizeHandle(resizeOverlay, Gravity.LEFT, EDGE_LEFT);
+        addResizeHandle(resizeOverlay, Gravity.RIGHT, EDGE_RIGHT);
+        addResizeCorner(resizeOverlay, Gravity.TOP | Gravity.LEFT, EDGE_TOP | EDGE_LEFT, "↖");
+        addResizeCorner(resizeOverlay, Gravity.TOP | Gravity.RIGHT, EDGE_TOP | EDGE_RIGHT, "↗");
+        addResizeCorner(resizeOverlay, Gravity.BOTTOM | Gravity.LEFT, EDGE_BOTTOM | EDGE_LEFT, "↙");
+        addResizeCorner(resizeOverlay, Gravity.BOTTOM | Gravity.RIGHT, EDGE_BOTTOM | EDGE_RIGHT, "↘");
+        panel.addView(resizeOverlay, new FrameLayout.LayoutParams(-1, -1));
         wm.addView(panel, panelParams);
     }
 
@@ -836,12 +835,31 @@ public class FloatingPanelService extends Service {
         }).start();
     }
 
-    private void makeResizable(View handle) {
+    private void addResizeHandle(FrameLayout overlay, int gravity, int edge) {
+        View handle = new View(this);
+        handle.setBackgroundColor(Color.argb(22, 0, 220, 150));
+        FrameLayout.LayoutParams params = (edge == EDGE_LEFT || edge == EDGE_RIGHT)
+                ? new FrameLayout.LayoutParams(dp(14), -1, gravity)
+                : new FrameLayout.LayoutParams(-1, dp(14), gravity);
+        overlay.addView(handle, params);
+        makeResizable(handle, edge);
+    }
+
+    private void addResizeCorner(FrameLayout overlay, int gravity, int edges, String symbol) {
+        TextView handle = new TextView(this);
+        handle.setText(symbol);
+        handle.setTextColor(Color.rgb(0, 220, 150));
+        handle.setTextSize(16);
+        handle.setGravity(Gravity.CENTER);
+        handle.setBackgroundColor(Color.argb(55, 0, 220, 150));
+        overlay.addView(handle, new FrameLayout.LayoutParams(dp(30), dp(30), gravity));
+        makeResizable(handle, edges);
+    }
+
+    private void makeResizable(View handle, int edges) {
         handle.setOnTouchListener(new View.OnTouchListener() {
-            private float startX;
-            private float startY;
-            private int originalWidth;
-            private int originalHeight;
+            private float startX, startY;
+            private int originalX, originalY, originalWidth, originalHeight;
 
             @Override
             public boolean onTouch(View view, MotionEvent event) {
@@ -850,40 +868,44 @@ public class FloatingPanelService extends Service {
                         refreshScreenSize();
                         startX = event.getRawX();
                         startY = event.getRawY();
+                        originalX = panelParams.x;
+                        originalY = panelParams.y;
                         originalWidth = panelWidth;
                         originalHeight = panelHeight;
                         return true;
-
                     case MotionEvent.ACTION_MOVE:
                         refreshScreenSize();
                         int dx = Math.round(event.getRawX() - startX);
                         int dy = Math.round(event.getRawY() - startY);
+                        int newX = originalX, newY = originalY;
+                        int newWidth = originalWidth, newHeight = originalHeight;
 
-                        panelWidth = clamp(
-                                originalWidth + dx,
-                                dp(MIN_PANEL_WIDTH),
-                                Math.max(dp(MIN_PANEL_WIDTH), screenWidth)
-                        );
-                        panelHeight = clamp(
-                                originalHeight + dy,
-                                dp(MIN_PANEL_HEIGHT),
-                                Math.max(dp(MIN_PANEL_HEIGHT), screenHeight)
-                        );
-
-                        panelParams.width = panelWidth;
-                        panelParams.height = panelHeight;
-                        keepPanelInsideScreen();
-
-                        try {
-                            wm.updateViewLayout(panel, panelParams);
-                        } catch (IllegalArgumentException ignored) {
+                        if ((edges & EDGE_LEFT) != 0) {
+                            newWidth = clamp(originalWidth - dx, dp(MIN_PANEL_WIDTH), originalX + originalWidth);
+                            newX = originalX + originalWidth - newWidth;
                         }
+                        if ((edges & EDGE_RIGHT) != 0) {
+                            newWidth = clamp(originalWidth + dx, dp(MIN_PANEL_WIDTH), Math.max(dp(MIN_PANEL_WIDTH), screenWidth - originalX));
+                        }
+                        if ((edges & EDGE_TOP) != 0) {
+                            newHeight = clamp(originalHeight - dy, dp(MIN_PANEL_HEIGHT), originalY + originalHeight);
+                            newY = originalY + originalHeight - newHeight;
+                        }
+                        if ((edges & EDGE_BOTTOM) != 0) {
+                            newHeight = clamp(originalHeight + dy, dp(MIN_PANEL_HEIGHT), Math.max(dp(MIN_PANEL_HEIGHT), screenHeight - originalY));
+                        }
+                        panelWidth = newWidth;
+                        panelHeight = newHeight;
+                        panelParams.width = newWidth;
+                        panelParams.height = newHeight;
+                        panelParams.x = clamp(newX, 0, Math.max(0, screenWidth - newWidth));
+                        panelParams.y = clamp(newY, 0, Math.max(0, screenHeight - newHeight));
+                        try { wm.updateViewLayout(panel, panelParams); }
+                        catch (IllegalArgumentException ignored) { }
                         return true;
-
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
                         return true;
-
                     default:
                         return true;
                 }
