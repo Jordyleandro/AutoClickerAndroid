@@ -1020,10 +1020,7 @@ public class FloatingPanelService extends Service {
                         int maxX;
                         int maxY;
 
-                        if (view == marker) {
-                            maxX = Math.max(0, screenWidth - params.width);
-                            maxY = Math.max(0, screenHeight - params.height);
-                        } else {
+                        if (view == panel) {
                             maxX = Math.max(0, screenWidth - panelWidth);
                             maxY = Math.max(0, screenHeight - panelHeight);
                         }
@@ -1037,9 +1034,6 @@ public class FloatingPanelService extends Service {
                             return true;
                         }
 
-                        if (view == marker) {
-                            updateClickPosition();
-                        }
                         return true;
 
                     case MotionEvent.ACTION_UP:
