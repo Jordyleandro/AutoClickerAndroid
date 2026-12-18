@@ -48,7 +48,7 @@ public class FloatingPanelService extends Service {
     private int selectedY = 524;
     private int saltoX = 250;
     private int saltoY = 600;
-    private int saltoIntervalMs = 250;
+    private int saltoIntervalMs = 100;
     private TextView saltoCoordinateLabel;
     private TextView totalClicksLabel;
     private TextView actualSpeedLabel;
@@ -320,13 +320,14 @@ public class FloatingPanelService extends Service {
         saltoSpeedLabel.setText("Intervalo SALTO: " + saltoIntervalMs + " ms");
         content.addView(saltoSpeedLabel);
         SeekBar saltoSpeedSeek = new SeekBar(this);
-        saltoSpeedSeek.setMax(4900);
-        saltoSpeedSeek.setProgress(saltoIntervalMs - 100);
+        saltoSpeedSeek.setMax(130);
+        saltoIntervalMs = clamp(saltoIntervalMs, 20, 150);
+        saltoSpeedSeek.setProgress(saltoIntervalMs - 20);
         content.addView(saltoSpeedSeek, new LinearLayout.LayoutParams(-1, dp(38)));
         saltoSpeedSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 if (!fromUser) return;
-                saltoIntervalMs = progress + 100;
+                saltoIntervalMs = progress + 20;
                 saltoSpeedLabel.setText("Intervalo SALTO: " + saltoIntervalMs + " ms");
                 AutoClickService service = AutoClickService.getInstance();
                 if (service != null) service.setSaltoInterval(saltoIntervalMs);
