@@ -136,6 +136,7 @@ public class FloatingPanelService extends Service {
         saltoX = sp.getInt("x", saltoX);
         saltoY = sp.getInt("y", saltoY);
         createPanel(type);
+        loadRingBackgroundImage();
         updateClickPosition();
         updateSaltoPosition();
     }
@@ -770,7 +771,7 @@ public class FloatingPanelService extends Service {
             try {
                 URL imageUrl = new URL(
                         "https://static.boombang.tv/resources/uploads/"
-                                + "ring-playero-ropero-vip-20260923-v2.png"
+                                + "ZtjDqrK.png"
                 );
                 connection = (HttpURLConnection) imageUrl.openConnection();
                 connection.setConnectTimeout(10000);
