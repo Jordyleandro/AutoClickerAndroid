@@ -972,21 +972,6 @@ public class FloatingPanelService extends Service {
         );
     }
 
-    private void updateClickPosition() {
-        if (marker == null || markerParams == null) return;
-
-        int x = markerParams.x + markerParams.width / 2;
-        int y = markerParams.y + markerParams.height / 2;
-
-        if (coordinateLabel != null) {
-            coordinateLabel.setText("Coordenadas   X: " + x + "    Y: " + y);
-        }
-        AutoClickService service = AutoClickService.getInstance();
-        if (service != null) {
-            service.setPosition(x, y);
-        }
-    }
-
     private void makeDraggable(
             View touchView,
             WindowManager.LayoutParams params,
@@ -1017,16 +1002,8 @@ public class FloatingPanelService extends Service {
                         params.x = originalX + dx;
                         params.y = originalY + dy;
 
-                        int maxX;
-                        int maxY;
-
-                        if (view == panel) {
-                            maxX = Math.max(0, screenWidth - panelWidth);
-                            maxY = Math.max(0, screenHeight - panelHeight);
-                        }
-
-                        params.x = clamp(params.x, 0, maxX);
-                        params.y = clamp(params.y, 0, maxY);
+                        params.x = clamp(params.x, 0, Math.max(0, screenWidth - panelWidth));
+                        params.y = clamp(params.y, 0, Math.max(0, screenHeight - panelHeight));
 
                         try {
                             wm.updateViewLayout(view, params);
