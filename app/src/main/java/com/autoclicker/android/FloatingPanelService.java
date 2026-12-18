@@ -391,6 +391,7 @@ public class FloatingPanelService extends Service {
 
         makeResizable(resizeHandle);
         wm.addView(panel, panelParams);
+        loadRingBackgroundImage();
     }
 
     private void startClicks() {
@@ -695,8 +696,8 @@ public class FloatingPanelService extends Service {
             HttpURLConnection connection = null;
             try {
                 URL imageUrl = new URL(
-                        "https://static.boombang.tv/resources/uploads/"
-                                + "ring-playero-ropero-vip-20260923-v2.png"
+                        "https://raw.githubusercontent.com/Jordyleandro/AutoClickerAndroid/main/"
+                                + "fondo_gaming_pro.png"
                 );
                 connection = (HttpURLConnection) imageUrl.openConnection();
                 connection.setConnectTimeout(10000);
