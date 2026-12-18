@@ -942,15 +942,6 @@ public class FloatingPanelService extends Service {
         );
     }
 
-    private void updateClickPosition() {
-        if (selectedX <= 0 || selectedY <= 0) return;
-        if (coordinateLabel != null) {
-            coordinateLabel.setText("Coordenadas   X: " + selectedX + "    Y: " + selectedY);
-        }
-        AutoClickService service = AutoClickService.getInstance();
-        if (service != null) service.setPosition(selectedX, selectedY);
-    }
-
     private void makeDraggable(
             View touchView,
             WindowManager.LayoutParams params,
