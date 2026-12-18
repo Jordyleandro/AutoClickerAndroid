@@ -765,75 +765,48 @@ public class FloatingPanelService extends Service {
     }
 
     private void loadRingBackgroundImage() {
-        new Thread(() -> {
-            Bitmap downloaded;
-            HttpURLConnection connection = null;
-            try {
-                URL imageUrl = new URL(
-                        "https://static.boombang.tv/resources/uploads/"
-                                + "ZtjDqrK.png"
-                );
-                connection = (HttpURLConnection) imageUrl.openConnection();
-                connection.setConnectTimeout(10000);
-                connection.setReadTimeout(15000);
-                connection.setRequestMethod("GET");
-                connection.setDoInput(true);
-                connection.connect();
+        if (panel == null) return;
 
-                try (java.io.InputStream stream = connection.getInputStream()) {
-                    downloaded = BitmapFactory.decodeStream(stream);
-                }
-            } catch (Exception ignored) {
-                return;
-            } finally {
-                if (connection != null) {
-                    connection.disconnect();
-                }
-            }
+        Bitmap image = BitmapFactory.decodeResource(
+                getResources(), R.drawable.fondo_gaming_pro
+        );
+        if (image == null) return;
 
-            if (downloaded == null) return;
+        int targetWidth = Math.max(1, panelWidth);
+        int targetHeight = Math.max(1, panelHeight);
+        float targetRatio = targetWidth / (float) targetHeight;
+        float imageRatio = image.getWidth() / (float) image.getHeight();
 
-            Bitmap image = downloaded;
-            new Handler(Looper.getMainLooper()).post(() -> {
-                if (panel == null) return;
+        Bitmap cropped = image;
+        if (imageRatio > targetRatio) {
+            int cropWidth = Math.max(
+                    1, Math.min(image.getWidth(),
+                            Math.round(image.getHeight() * targetRatio))
+            );
+            int left = (image.getWidth() - cropWidth) / 2;
+            cropped = Bitmap.createBitmap(
+                    image, left, 0, cropWidth, image.getHeight()
+            );
+        } else if (imageRatio < targetRatio) {
+            int cropHeight = Math.max(
+                    1, Math.min(image.getHeight(),
+                            Math.round(image.getWidth() / targetRatio))
+            );
+            int top = (image.getHeight() - cropHeight) / 2;
+            cropped = Bitmap.createBitmap(
+                    image, 0, top, image.getWidth(), cropHeight
+            );
+        }
 
-                int targetWidth = Math.max(1, panelWidth);
-                int targetHeight = Math.max(1, panelHeight);
-                float targetRatio = targetWidth / (float) targetHeight;
-                float imageRatio = image.getWidth() / (float) image.getHeight();
-
-                Bitmap cropped = image;
-                if (imageRatio > targetRatio) {
-                    int cropWidth = Math.max(
-                            1, Math.min(image.getWidth(),
-                                    Math.round(image.getHeight() * targetRatio))
-                    );
-                    int left = (image.getWidth() - cropWidth) / 2;
-                    cropped = Bitmap.createBitmap(
-                            image, left, 0, cropWidth, image.getHeight()
-                    );
-                } else if (imageRatio < targetRatio) {
-                    int cropHeight = Math.max(
-                            1, Math.min(image.getHeight(),
-                                    Math.round(image.getWidth() / targetRatio))
-                    );
-                    int top = (image.getHeight() - cropHeight) / 2;
-                    cropped = Bitmap.createBitmap(
-                            image, 0, top, image.getWidth(), cropHeight
-                    );
-                }
-
-                BitmapDrawable photo = new BitmapDrawable(getResources(), cropped);
-                photo.setGravity(Gravity.FILL);
-                ColorDrawable softOverlay = new ColorDrawable(
-                        Color.argb(78, 255, 255, 255)
-                );
-                LayerDrawable layers = new LayerDrawable(
-                        new Drawable[]{photo, softOverlay}
-                );
-                panel.setBackground(layers);
-            });
-        }).start();
+        BitmapDrawable photo = new BitmapDrawable(getResources(), cropped);
+        photo.setGravity(Gravity.FILL);
+        ColorDrawable softOverlay = new ColorDrawable(
+                Color.argb(78, 255, 255, 255)
+        );
+        LayerDrawable layers = new LayerDrawable(
+                new Drawable[]{photo, softOverlay}
+        );
+        panel.setBackground(layers);
     }
 
     private void addResizeHandle(FrameLayout overlay, int gravity, int edge) {
