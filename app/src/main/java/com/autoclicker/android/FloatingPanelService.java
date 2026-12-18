@@ -697,7 +697,7 @@ public class FloatingPanelService extends Service {
             try {
                 URL imageUrl = new URL(
                         "https://raw.githubusercontent.com/Jordyleandro/AutoClickerAndroid/main/"
-                                + "fondo_gaming_pro.png"
+                                + "file_00000000ca60820eb7fa618af2584335.png"
                 );
                 connection = (HttpURLConnection) imageUrl.openConnection();
                 connection.setConnectTimeout(10000);
