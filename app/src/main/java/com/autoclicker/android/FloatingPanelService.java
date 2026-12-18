@@ -117,8 +117,8 @@ public class FloatingPanelService extends Service {
         );
 
         panelParams.gravity = Gravity.TOP | Gravity.START;
-        panelParams.x = dp(20);
-        panelParams.y = dp(120);
+        panelParams.x = dp(12);
+        panelParams.y = dp(30);
 
         createPanel(type);
         createMarker(type);
@@ -192,7 +192,7 @@ public class FloatingPanelService extends Service {
         resetCounter.setOnClickListener(v -> {
             AutoClickService service = AutoClickService.getInstance();
             if (service != null) service.resetStats();
-            totalClicksLabel.setText("Clics: 0");
+            totalClicksLabel.setText("CLICS  0");
         });
         content.addView(resetCounter, new LinearLayout.LayoutParams(dp(92), dp(38)));
 
