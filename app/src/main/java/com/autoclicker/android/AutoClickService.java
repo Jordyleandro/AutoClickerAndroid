@@ -206,6 +206,10 @@ public class AutoClickService extends AccessibilityService {
         @Override
         public void run() {
             if (!clicking || gesturePending) return;
+            if (saltoGesturePending) {
+                handler.postDelayed(this, 15L);
+                return;
+            }
             if (tapsRemaining <= 0) tapsRemaining = clicksPerPoint;
 
             final long generation = runGeneration;
