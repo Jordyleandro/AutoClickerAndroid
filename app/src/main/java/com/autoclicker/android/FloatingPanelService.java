@@ -2,6 +2,7 @@ package com.autoclicker.android;
 
 import android.app.Service;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -34,11 +35,21 @@ import android.widget.Toast;
 public class FloatingPanelService extends Service {
 
     private WindowManager wm;
-    private LinearLayout panel;
+    private FrameLayout panel;
     private LinearLayout content;
     private LinearLayout miniBubble;
 
-    private TextView marker;
+    private View coordinatePicker;
+    private WindowManager.LayoutParams coordinatePickerParams;
+    private final Handler coordinatePickerHandler = new Handler(Looper.getMainLooper());
+    private static final String COORDINATE_PREFS = "fixed_click_coordinate";
+    private static final String SALTO_PREFS = "salto_coordinates";
+    private int selectedX = 324;
+    private int selectedY = 524;
+    private int saltoX = 250;
+    private int saltoY = 600;
+    private int saltoIntervalMs = 100;
+    private TextView saltoCoordinateLabel;
     private TextView totalClicksLabel;
     private TextView actualSpeedLabel;
     private TextView configuredSpeedLabel;
@@ -47,10 +58,7 @@ public class FloatingPanelService extends Service {
     private Button[] clickCountButtons;
 
     private WindowManager.LayoutParams panelParams;
-    private WindowManager.LayoutParams markerParams;
     private WindowManager.LayoutParams miniParams;
-
-    private int markerSize = 48;
     private int clicksPerSecond = 90;
     private int clicksPerPoint = 1;
     private int multiInterval = 1;
@@ -68,15 +76,16 @@ public class FloatingPanelService extends Service {
     private static final int MAX_MULTI_INTERVAL = 10;
     private static final int MIN_INTERVAL_MS = 12;
     private static final int DRAG_THRESHOLD_DP = 3;
+    private static final int EDGE_LEFT = 1, EDGE_TOP = 2, EDGE_RIGHT = 4, EDGE_BOTTOM = 8;
 
     private final AutoClickService.StatsListener statsListener =
             (total, rate) -> {
                 if (totalClicksLabel != null) {
-                    totalClicksLabel.setText("Clics: " + total);
+                    totalClicksLabel.setText("CLICS  " + total);
                 }
                 if (actualSpeedLabel != null) {
                     actualSpeedLabel.setText(
-                            "Velocidad actual: " + rate + "/seg"
+                            "ACTUAL  " + rate + "/s"
                     );
                 }
             };
@@ -98,6 +107,10 @@ public class FloatingPanelService extends Service {
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         refreshScreenSize();
 
+        // Tamaño inicial adaptable: aprovecha la pantalla sin salirse de ella.
+        panelWidth = Math.min(dp(380), Math.max(dp(280), screenWidth - dp(24)));
+        panelHeight = Math.min(dp(560), Math.max(dp(300), screenHeight - dp(80)));
+
         int type = Build.VERSION.SDK_INT >= 26
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 : WindowManager.LayoutParams.TYPE_PHONE;
@@ -113,11 +126,19 @@ public class FloatingPanelService extends Service {
         );
 
         panelParams.gravity = Gravity.TOP | Gravity.START;
-        panelParams.x = dp(20);
-        panelParams.y = dp(120);
+        panelParams.x = dp(12);
+        panelParams.y = dp(30);
 
+        SharedPreferences cp = getSharedPreferences(COORDINATE_PREFS, MODE_PRIVATE);
+        selectedX = cp.getInt("x", selectedX);
+        selectedY = cp.getInt("y", selectedY);
+        SharedPreferences sp = getSharedPreferences(SALTO_PREFS, MODE_PRIVATE);
+        saltoX = sp.getInt("x", saltoX);
+        saltoY = sp.getInt("y", saltoY);
         createPanel(type);
-        createMarker(type);
+        loadRingBackgroundImage();
+        updateClickPosition();
+        updateSaltoPosition();
     }
 
     private void refreshScreenSize() {
@@ -131,21 +152,21 @@ public class FloatingPanelService extends Service {
     }
 
     private void createPanel(int type) {
-        panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(6), dp(6), dp(6), dp(4));
-        panel.setBackgroundColor(Color.BLACK);
+        panel = new FrameLayout(this);
         panel.setBackground(createPanelBackground());
+        LinearLayout panelContent = new LinearLayout(this);
+        panelContent.setOrientation(LinearLayout.VERTICAL);
+        panelContent.setPadding(dp(9), dp(8), dp(9), dp(6));
 
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setBackgroundColor(Color.BLACK);
+        header.setPadding(dp(4), dp(2), dp(2), dp(4));
 
         statusTitle = new TextView(this);
-        statusTitle.setText("AUTOCLICK Desactivado");
+        statusTitle.setText("SCG-92  •  DETENIDO");
         statusTitle.setTextColor(Color.RED);
-        statusTitle.setTextSize(16);
+        statusTitle.setTextSize(15);
         statusTitle.setTypeface(null, android.graphics.Typeface.BOLD);
         statusTitle.setPadding(dp(8), dp(8), dp(4), dp(8));
         statusTitle.setContentDescription("Estado y arrastre del panel");
@@ -164,20 +185,24 @@ public class FloatingPanelService extends Service {
         ));
         minimize.setOnClickListener(v -> minimizePanel());
 
-        panel.addView(header);
+        panelContent.addView(header);
 
         makeDraggable(header, panelParams, panel);
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(true);
+        scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(7), dp(6), dp(7), dp(12));
         scroll.addView(content);
 
         totalClicksLabel = new TextView(this);
-        totalClicksLabel.setTextColor(Color.rgb(0, 120, 0));
-        totalClicksLabel.setTextSize(16);
-        totalClicksLabel.setText("Clics: 0");
-        content.addView(totalClicksLabel);
+        totalClicksLabel.setTextColor(Color.WHITE);
+        totalClicksLabel.setTextSize(15);
+        totalClicksLabel.setTypeface(null, android.graphics.Typeface.BOLD);
+        totalClicksLabel.setText("CLICS  0");
         Button resetCounter = new Button(this);
         resetCounter.setText("Reset");
         resetCounter.setTextColor(Color.GREEN);
@@ -185,15 +210,28 @@ public class FloatingPanelService extends Service {
         resetCounter.setOnClickListener(v -> {
             AutoClickService service = AutoClickService.getInstance();
             if (service != null) service.resetStats();
-            totalClicksLabel.setText("Clics: 0");
+            totalClicksLabel.setText("CLICS  0");
         });
         content.addView(resetCounter, new LinearLayout.LayoutParams(dp(92), dp(38)));
 
         actualSpeedLabel = new TextView(this);
-        actualSpeedLabel.setTextColor(Color.YELLOW);
-        actualSpeedLabel.setTextSize(14);
-        actualSpeedLabel.setText("Velocidad actual: 0/seg");
-        content.addView(actualSpeedLabel);
+        actualSpeedLabel.setTextColor(Color.CYAN);
+        actualSpeedLabel.setTextSize(13);
+        actualSpeedLabel.setText("ACTUAL  0/s");
+
+        LinearLayout statsRow = new LinearLayout(this);
+        statsRow.setOrientation(LinearLayout.HORIZONTAL);
+        statsRow.setGravity(Gravity.CENTER_VERTICAL);
+        statsRow.setPadding(dp(10), dp(8), dp(10), dp(8));
+        GradientDrawable statsBackground = new GradientDrawable();
+        statsBackground.setColor(Color.rgb(18, 29, 39));
+        statsBackground.setCornerRadius(dp(11));
+        statsBackground.setStroke(dp(1), Color.rgb(0, 190, 170));
+        statsRow.setBackground(statsBackground);
+        statsRow.addView(totalClicksLabel, new LinearLayout.LayoutParams(0, -2, 1f));
+        statsRow.addView(actualSpeedLabel, new LinearLayout.LayoutParams(0, -2, 1f));
+        panelContent.addView(statsRow, new LinearLayout.LayoutParams(-1, -2));
+
 
         AutoClickService existing = AutoClickService.getInstance();
         if (existing != null) {
@@ -221,7 +259,10 @@ public class FloatingPanelService extends Service {
                 0, dp(44), 1f
         ));
 
-        content.addView(clickButtons);
+        start.setBackground(createActionBackground(Color.rgb(0, 220, 150), Color.BLACK));
+        stop.setBackground(createActionBackground(Color.rgb(0, 220, 150), Color.BLACK));
+        start.setTextColor(Color.WHITE);
+        stop.setTextColor(Color.WHITE);
         start.setOnClickListener(v -> startClicks());
         stop.setOnClickListener(v -> stopClicks());
 
@@ -258,8 +299,64 @@ public class FloatingPanelService extends Service {
         coordinateLabel = new TextView(this);
         coordinateLabel.setTextColor(Color.CYAN);
         coordinateLabel.setTextSize(13);
-        coordinateLabel.setText("Coordenadas   X: 300    Y: 500");
         content.addView(coordinateLabel);
+        Button chooseCoordinate = new Button(this);
+        chooseCoordinate.setText("FIJAR COORDENADA");
+        chooseCoordinate.setOnClickListener(v -> beginCoordinateSelection(false));
+        content.addView(chooseCoordinate, new LinearLayout.LayoutParams(-1, dp(40)));
+
+        TextView saltoTitle = new TextView(this);
+        saltoTitle.setText("SALTO INDEPENDIENTE");
+        saltoTitle.setTextColor(Color.CYAN);
+        saltoTitle.setTextSize(15);
+        saltoTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        content.addView(saltoTitle);
+        saltoCoordinateLabel = new TextView(this);
+        saltoCoordinateLabel.setTextColor(Color.CYAN);
+        content.addView(saltoCoordinateLabel);
+        Button chooseSaltoCoordinate = new Button(this);
+        chooseSaltoCoordinate.setText("FIJAR COORDENADA SALTO");
+        chooseSaltoCoordinate.setOnClickListener(v -> beginCoordinateSelection(true));
+        content.addView(chooseSaltoCoordinate, new LinearLayout.LayoutParams(-1, dp(40)));
+        TextView saltoSpeedLabel = new TextView(this);
+        saltoSpeedLabel.setTextColor(Color.YELLOW);
+        saltoSpeedLabel.setText("Intervalo SALTO: " + saltoIntervalMs + " ms");
+        content.addView(saltoSpeedLabel);
+        SeekBar saltoSpeedSeek = new SeekBar(this);
+        saltoSpeedSeek.setMax(130);
+        saltoIntervalMs = clamp(saltoIntervalMs, 20, 150);
+        saltoSpeedSeek.setProgress(saltoIntervalMs - 20);
+        content.addView(saltoSpeedSeek, new LinearLayout.LayoutParams(-1, dp(38)));
+        saltoSpeedSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (!fromUser) return;
+                saltoIntervalMs = progress + 20;
+                saltoSpeedLabel.setText("Intervalo SALTO: " + saltoIntervalMs + " ms");
+                AutoClickService service = AutoClickService.getInstance();
+                if (service != null) service.setSaltoInterval(saltoIntervalMs);
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) { }
+            @Override public void onStopTrackingTouch(SeekBar seekBar) { }
+        });
+        LinearLayout saltoButtons = new LinearLayout(this);
+        saltoButtons.setOrientation(LinearLayout.HORIZONTAL);
+        Button startSalto = new Button(this);
+        startSalto.setText("▶ INICIAR");
+        startSalto.setTextSize(13);
+        startSalto.setTextColor(Color.WHITE);
+        startSalto.setContentDescription("Iniciar SALTO");
+        saltoButtons.addView(startSalto, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        Button stopSalto = new Button(this);
+        stopSalto.setText("■ DETENER");
+        stopSalto.setTextSize(13);
+        stopSalto.setTextColor(Color.WHITE);
+        stopSalto.setContentDescription("Detener SALTO");
+        saltoButtons.addView(stopSalto, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        startSalto.setBackground(createActionBackground(Color.RED, Color.rgb(190, 25, 40)));
+        stopSalto.setBackground(createActionBackground(Color.RED, Color.rgb(190, 25, 40)));
+        content.addView(saltoButtons);
+        startSalto.setOnClickListener(v -> startSalto());
+        stopSalto.setOnClickListener(v -> stopSalto());
 
         configuredSpeedLabel = new TextView(this);
         configuredSpeedLabel.setTextColor(Color.YELLOW);
@@ -324,72 +421,36 @@ public class FloatingPanelService extends Service {
         });
         content.addView(multiSeek);
 
-        TextView markerLabel = new TextView(this);
-        markerLabel.setTextColor(Color.WHITE);
-        markerLabel.setText("Tamaño del anillo");
-        content.addView(markerLabel);
-
-        SeekBar markerSizeSeek = new SeekBar(this);
-        markerSizeSeek.setMax(100);
-        markerSizeSeek.setProgress(markerSize - 20);
-        markerSizeSeek.setOnSeekBarChangeListener(
-                new SeekBar.OnSeekBarChangeListener() {
-                    @Override
-                    public void onProgressChanged(
-                            SeekBar seekBar, int progress, boolean fromUser
-                    ) {
-                        markerSize = progress + 20;
-
-                        if (marker != null && markerParams != null) {
-                            markerParams.width = dp(markerSize);
-                            markerParams.height = dp(markerSize);
-                            keepMarkerInsideScreen();
-
-                            try {
-                                wm.updateViewLayout(marker, markerParams);
-                            } catch (IllegalArgumentException ignored) {
-                            }
-                            updateClickPosition();
-                        }
-                    }
-
-                    @Override
-                    public void onStartTrackingTouch(SeekBar seekBar) {
-                    }
-
-                    @Override
-                    public void onStopTrackingTouch(SeekBar seekBar) {
-                    }
-                }
-        );
-        content.addView(markerSizeSeek);
-
         Button close = new Button(this);
         close.setText("✕ Cerrar panel");
         close.setOnClickListener(v -> stopSelf());
         content.addView(close);
 
-        panel.addView(scroll, new LinearLayout.LayoutParams(
+        panelContent.addView(scroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ));
 
-        FrameLayout resizeArea = new FrameLayout(this);
-        TextView resizeHandle = new TextView(this);
-        resizeHandle.setText("◢");
-        resizeHandle.setTextColor(Color.DKGRAY);
-        resizeHandle.setTextSize(25);
-        resizeHandle.setGravity(Gravity.CENTER);
+        // Controles principales fijos: nunca quedan ocultos al desplazar ajustes.
+        LinearLayout actionBar = new LinearLayout(this);
+        actionBar.setOrientation(LinearLayout.HORIZONTAL);
+        actionBar.setPadding(dp(2), dp(5), dp(2), dp(5));
+        actionBar.addView(clickButtons, new LinearLayout.LayoutParams(-1, dp(48)));
+        panelContent.addView(actionBar, new LinearLayout.LayoutParams(-1, -2));
 
-        FrameLayout.LayoutParams handleParams =
-                new FrameLayout.LayoutParams(
-                        dp(44), dp(32), Gravity.RIGHT | Gravity.BOTTOM
-                );
-        resizeArea.addView(resizeHandle, handleParams);
-        panel.addView(resizeArea, new LinearLayout.LayoutParams(
-                -1, dp(32)
-        ));
+        panelContent.addView(new View(this), new LinearLayout.LayoutParams(-1, dp(12)));
+        panel.addView(panelContent, new FrameLayout.LayoutParams(-1, -1));
 
-        makeResizable(resizeHandle);
+        FrameLayout resizeOverlay = new FrameLayout(this);
+        resizeOverlay.setClipChildren(false);
+        addResizeHandle(resizeOverlay, Gravity.TOP, EDGE_TOP);
+        addResizeHandle(resizeOverlay, Gravity.BOTTOM, EDGE_BOTTOM);
+        addResizeHandle(resizeOverlay, Gravity.LEFT, EDGE_LEFT);
+        addResizeHandle(resizeOverlay, Gravity.RIGHT, EDGE_RIGHT);
+        addResizeCorner(resizeOverlay, Gravity.TOP | Gravity.LEFT, EDGE_TOP | EDGE_LEFT, "↖");
+        addResizeCorner(resizeOverlay, Gravity.TOP | Gravity.RIGHT, EDGE_TOP | EDGE_RIGHT, "↗");
+        addResizeCorner(resizeOverlay, Gravity.BOTTOM | Gravity.LEFT, EDGE_BOTTOM | EDGE_LEFT, "↙");
+        addResizeCorner(resizeOverlay, Gravity.BOTTOM | Gravity.RIGHT, EDGE_BOTTOM | EDGE_RIGHT, "↘");
+        panel.addView(resizeOverlay, new FrameLayout.LayoutParams(-1, -1));
         wm.addView(panel, panelParams);
     }
 
@@ -410,13 +471,13 @@ public class FloatingPanelService extends Service {
         }
 
         updateClickPosition();
+        updateSaltoPosition();
         service.setStatsListener(statsListener);
         service.setClicksPerPoint(clicksPerPoint);
         service.setInterval(cycleIntervalMs());
         service.startClicks();
         updatePanelStatus(true);
 
-        setMarkerTouchable(false);
 
         Toast.makeText(
                 this, "Clics iniciados", Toast.LENGTH_SHORT
@@ -430,7 +491,6 @@ public class FloatingPanelService extends Service {
         }
         updatePanelStatus(false);
 
-        setMarkerTouchable(true);
 
         Toast.makeText(
                 this, "Clics detenidos", Toast.LENGTH_SHORT
@@ -439,27 +499,8 @@ public class FloatingPanelService extends Service {
 
     private void updatePanelStatus(boolean running) {
         if (statusTitle != null) {
-            statusTitle.setText(running ? "AUTOCLICK Activado" : "AUTOCLICK Desactivado");
-            statusTitle.setTextColor(running ? Color.GREEN : Color.RED);
-        }
-    }
-
-    private void setMarkerTouchable(boolean touchable) {
-        if (marker == null || markerParams == null || wm == null) return;
-
-        int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
-
-        if (!touchable) {
-            flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-        }
-
-        markerParams.flags = flags;
-
-        try {
-            wm.updateViewLayout(marker, markerParams);
-        } catch (IllegalArgumentException ignored) {
+            statusTitle.setText(running ? "SCG-92  •  ACTIVO" : "SCG-92  •  DETENIDO");
+            statusTitle.setTextColor(running ? Color.rgb(0, 230, 130) : Color.rgb(255, 90, 95));
         }
     }
 
@@ -504,6 +545,8 @@ public class FloatingPanelService extends Service {
         Button play = new Button(this);
         play.setText("▶");
         play.setTextSize(16);
+        play.setTextColor(Color.WHITE);
+        play.setBackground(createActionBackground(Color.rgb(0, 220, 150), Color.BLACK));
         play.setContentDescription("Iniciar clics");
         miniBubble.addView(play, new LinearLayout.LayoutParams(
                 dp(48), dp(48)
@@ -513,11 +556,35 @@ public class FloatingPanelService extends Service {
         Button stop = new Button(this);
         stop.setText("■");
         stop.setTextSize(16);
+        stop.setTextColor(Color.WHITE);
+        stop.setBackground(createActionBackground(Color.rgb(0, 220, 150), Color.BLACK));
         stop.setContentDescription("Detener clics");
         miniBubble.addView(stop, new LinearLayout.LayoutParams(
                 dp(48), dp(48)
         ));
         stop.setOnClickListener(v -> stopClicks());
+
+        Button saltoPlay = new Button(this);
+        saltoPlay.setText("▶ S");
+        saltoPlay.setTextSize(11);
+        saltoPlay.setTextColor(Color.WHITE);
+        saltoPlay.setBackground(createActionBackground(Color.RED, Color.rgb(190, 25, 40)));
+        saltoPlay.setContentDescription("Iniciar SALTO");
+        miniBubble.addView(saltoPlay, new LinearLayout.LayoutParams(
+                dp(58), dp(48)
+        ));
+        saltoPlay.setOnClickListener(v -> startSalto());
+
+        Button saltoStop = new Button(this);
+        saltoStop.setText("■ S");
+        saltoStop.setTextSize(11);
+        saltoStop.setTextColor(Color.WHITE);
+        saltoStop.setBackground(createActionBackground(Color.RED, Color.rgb(190, 25, 40)));
+        saltoStop.setContentDescription("Detener SALTO");
+        miniBubble.addView(saltoStop, new LinearLayout.LayoutParams(
+                dp(58), dp(48)
+        ));
+        saltoStop.setOnClickListener(v -> stopSalto());
 
         Button expand = new Button(this);
         expand.setText("↗");
@@ -682,91 +749,91 @@ public class FloatingPanelService extends Service {
     }
 
     private GradientDrawable createPanelBackground() {
-        GradientDrawable fallback = new GradientDrawable();
-        fallback.setColor(Color.BLACK);
-        fallback.setCornerRadius(dp(5));
-        fallback.setStroke(dp(2), Color.rgb(0, 190, 0));
-        return fallback;
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(Color.rgb(10, 17, 26));
+        background.setCornerRadius(dp(16));
+        background.setStroke(dp(2), Color.rgb(0, 220, 150));
+        return background;
+    }
+
+    private GradientDrawable createActionBackground(int accent, int fillColor) {
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(fillColor);
+        background.setCornerRadius(dp(10));
+        background.setStroke(dp(2), accent);
+        return background;
     }
 
     private void loadRingBackgroundImage() {
-        new Thread(() -> {
-            Bitmap downloaded;
-            HttpURLConnection connection = null;
-            try {
-                URL imageUrl = new URL(
-                        "https://static.boombang.tv/resources/uploads/"
-                                + "ring-playero-ropero-vip-20260923-v2.png"
-                );
-                connection = (HttpURLConnection) imageUrl.openConnection();
-                connection.setConnectTimeout(10000);
-                connection.setReadTimeout(15000);
-                connection.setRequestMethod("GET");
-                connection.setDoInput(true);
-                connection.connect();
+        if (panel == null) return;
 
-                try (java.io.InputStream stream = connection.getInputStream()) {
-                    downloaded = BitmapFactory.decodeStream(stream);
-                }
-            } catch (Exception ignored) {
-                return;
-            } finally {
-                if (connection != null) {
-                    connection.disconnect();
-                }
-            }
+        Bitmap image = BitmapFactory.decodeResource(
+                getResources(), R.drawable.fondo_gaming_pro
+        );
+        if (image == null) return;
 
-            if (downloaded == null) return;
+        int targetWidth = Math.max(1, panelWidth);
+        int targetHeight = Math.max(1, panelHeight);
+        float targetRatio = targetWidth / (float) targetHeight;
+        float imageRatio = image.getWidth() / (float) image.getHeight();
 
-            Bitmap image = downloaded;
-            new Handler(Looper.getMainLooper()).post(() -> {
-                if (panel == null) return;
+        Bitmap cropped = image;
+        if (imageRatio > targetRatio) {
+            int cropWidth = Math.max(
+                    1, Math.min(image.getWidth(),
+                            Math.round(image.getHeight() * targetRatio))
+            );
+            int left = (image.getWidth() - cropWidth) / 2;
+            cropped = Bitmap.createBitmap(
+                    image, left, 0, cropWidth, image.getHeight()
+            );
+        } else if (imageRatio < targetRatio) {
+            int cropHeight = Math.max(
+                    1, Math.min(image.getHeight(),
+                            Math.round(image.getWidth() / targetRatio))
+            );
+            int top = (image.getHeight() - cropHeight) / 2;
+            cropped = Bitmap.createBitmap(
+                    image, 0, top, image.getWidth(), cropHeight
+            );
+        }
 
-                int targetWidth = Math.max(1, panelWidth);
-                int targetHeight = Math.max(1, panelHeight);
-                float targetRatio = targetWidth / (float) targetHeight;
-                float imageRatio = image.getWidth() / (float) image.getHeight();
-
-                Bitmap cropped = image;
-                if (imageRatio > targetRatio) {
-                    int cropWidth = Math.max(
-                            1, Math.min(image.getWidth(),
-                                    Math.round(image.getHeight() * targetRatio))
-                    );
-                    int left = (image.getWidth() - cropWidth) / 2;
-                    cropped = Bitmap.createBitmap(
-                            image, left, 0, cropWidth, image.getHeight()
-                    );
-                } else if (imageRatio < targetRatio) {
-                    int cropHeight = Math.max(
-                            1, Math.min(image.getHeight(),
-                                    Math.round(image.getWidth() / targetRatio))
-                    );
-                    int top = (image.getHeight() - cropHeight) / 2;
-                    cropped = Bitmap.createBitmap(
-                            image, 0, top, image.getWidth(), cropHeight
-                    );
-                }
-
-                BitmapDrawable photo = new BitmapDrawable(getResources(), cropped);
-                photo.setGravity(Gravity.FILL);
-                ColorDrawable softOverlay = new ColorDrawable(
-                        Color.argb(78, 255, 255, 255)
-                );
-                LayerDrawable layers = new LayerDrawable(
-                        new Drawable[]{photo, softOverlay}
-                );
-                panel.setBackground(layers);
-            });
-        }).start();
+        BitmapDrawable photo = new BitmapDrawable(getResources(), cropped);
+        photo.setGravity(Gravity.FILL);
+        ColorDrawable softOverlay = new ColorDrawable(
+                Color.argb(78, 255, 255, 255)
+        );
+        LayerDrawable layers = new LayerDrawable(
+                new Drawable[]{photo, softOverlay}
+        );
+        panel.setBackground(layers);
     }
 
-    private void makeResizable(View handle) {
+    private void addResizeHandle(FrameLayout overlay, int gravity, int edge) {
+        View handle = new View(this);
+        handle.setBackgroundColor(Color.argb(22, 0, 220, 150));
+        FrameLayout.LayoutParams params = (edge == EDGE_LEFT || edge == EDGE_RIGHT)
+                ? new FrameLayout.LayoutParams(dp(14), -1, gravity)
+                : new FrameLayout.LayoutParams(-1, dp(14), gravity);
+        overlay.addView(handle, params);
+        makeResizable(handle, edge);
+    }
+
+    private void addResizeCorner(FrameLayout overlay, int gravity, int edges, String symbol) {
+        TextView handle = new TextView(this);
+        handle.setText(symbol);
+        handle.setTextColor(Color.rgb(0, 220, 150));
+        handle.setTextSize(16);
+        handle.setGravity(Gravity.CENTER);
+        handle.setBackgroundColor(Color.argb(55, 0, 220, 150));
+        overlay.addView(handle, new FrameLayout.LayoutParams(dp(30), dp(30), gravity));
+        makeResizable(handle, edges);
+    }
+
+    private void makeResizable(View handle, int edges) {
         handle.setOnTouchListener(new View.OnTouchListener() {
-            private float startX;
-            private float startY;
-            private int originalWidth;
-            private int originalHeight;
+            private float startX, startY;
+            private int originalX, originalY, originalWidth, originalHeight;
 
             @Override
             public boolean onTouch(View view, MotionEvent event) {
@@ -775,40 +842,44 @@ public class FloatingPanelService extends Service {
                         refreshScreenSize();
                         startX = event.getRawX();
                         startY = event.getRawY();
+                        originalX = panelParams.x;
+                        originalY = panelParams.y;
                         originalWidth = panelWidth;
                         originalHeight = panelHeight;
                         return true;
-
                     case MotionEvent.ACTION_MOVE:
                         refreshScreenSize();
                         int dx = Math.round(event.getRawX() - startX);
                         int dy = Math.round(event.getRawY() - startY);
+                        int newX = originalX, newY = originalY;
+                        int newWidth = originalWidth, newHeight = originalHeight;
 
-                        panelWidth = clamp(
-                                originalWidth + dx,
-                                dp(MIN_PANEL_WIDTH),
-                                Math.max(dp(MIN_PANEL_WIDTH), screenWidth)
-                        );
-                        panelHeight = clamp(
-                                originalHeight + dy,
-                                dp(MIN_PANEL_HEIGHT),
-                                Math.max(dp(MIN_PANEL_HEIGHT), screenHeight)
-                        );
-
-                        panelParams.width = panelWidth;
-                        panelParams.height = panelHeight;
-                        keepPanelInsideScreen();
-
-                        try {
-                            wm.updateViewLayout(panel, panelParams);
-                        } catch (IllegalArgumentException ignored) {
+                        if ((edges & EDGE_LEFT) != 0) {
+                            newWidth = clamp(originalWidth - dx, dp(MIN_PANEL_WIDTH), originalX + originalWidth);
+                            newX = originalX + originalWidth - newWidth;
                         }
+                        if ((edges & EDGE_RIGHT) != 0) {
+                            newWidth = clamp(originalWidth + dx, dp(MIN_PANEL_WIDTH), Math.max(dp(MIN_PANEL_WIDTH), screenWidth - originalX));
+                        }
+                        if ((edges & EDGE_TOP) != 0) {
+                            newHeight = clamp(originalHeight - dy, dp(MIN_PANEL_HEIGHT), originalY + originalHeight);
+                            newY = originalY + originalHeight - newHeight;
+                        }
+                        if ((edges & EDGE_BOTTOM) != 0) {
+                            newHeight = clamp(originalHeight + dy, dp(MIN_PANEL_HEIGHT), Math.max(dp(MIN_PANEL_HEIGHT), screenHeight - originalY));
+                        }
+                        panelWidth = newWidth;
+                        panelHeight = newHeight;
+                        panelParams.width = newWidth;
+                        panelParams.height = newHeight;
+                        panelParams.x = clamp(newX, 0, Math.max(0, screenWidth - newWidth));
+                        panelParams.y = clamp(newY, 0, Math.max(0, screenHeight - newHeight));
+                        try { wm.updateViewLayout(panel, panelParams); }
+                        catch (IllegalArgumentException ignored) { }
                         return true;
-
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
                         return true;
-
                     default:
                         return true;
                 }
@@ -816,52 +887,103 @@ public class FloatingPanelService extends Service {
         });
     }
 
-    private void createMarker(int type) {
-        marker = new TextView(this);
-        marker.setGravity(Gravity.CENTER);
+    private void updateClickPosition() {
+        if (selectedX <= 0 || selectedY <= 0) return;
+        if (coordinateLabel != null) coordinateLabel.setText("Coordenadas X: " + selectedX + "  Y: " + selectedY);
+        AutoClickService service = AutoClickService.getInstance();
+        if (service != null) service.setPosition(selectedX, selectedY);
+    }
 
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(Color.TRANSPARENT);
-        background.setShape(GradientDrawable.OVAL);
-        background.setStroke(dp(4), Color.YELLOW);
-        marker.setBackground(background);
+    private void updateSaltoPosition() {
+        if (saltoCoordinateLabel != null) saltoCoordinateLabel.setText("SALTO X: " + saltoX + "  Y: " + saltoY);
+        AutoClickService service = AutoClickService.getInstance();
+        if (service != null) service.setSaltoPoint(0, saltoX, saltoY);
+    }
 
-        markerParams = new WindowManager.LayoutParams(
-                dp(markerSize),
-                dp(markerSize),
+    private void startSalto() {
+        AutoClickService service = AutoClickService.getInstance();
+        if (service == null) {
+            Toast.makeText(this, "Activa primero Accesibilidad", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        service.setSaltoPoint(0, saltoX, saltoY);
+        service.setSaltoInterval(saltoIntervalMs);
+        service.startSalto();
+        Toast.makeText(this, "SALTO iniciado", Toast.LENGTH_SHORT).show();
+    }
+
+    private void stopSalto() {
+        AutoClickService service = AutoClickService.getInstance();
+        if (service != null) service.stopSalto();
+        Toast.makeText(this, "SALTO detenido", Toast.LENGTH_SHORT).show();
+    }
+
+    private boolean selectingSaltoCoordinate = false;
+
+    private void beginCoordinateSelection(boolean forSalto) {
+        if (coordinatePicker != null || wm == null) return;
+        selectingSaltoCoordinate = forSalto;
+        FrameLayout picker = new FrameLayout(this);
+        picker.setBackgroundColor(Color.TRANSPARENT);
+        picker.setClickable(true);
+        picker.setOnTouchListener((view, event) -> {
+            if (event.getAction() == MotionEvent.ACTION_UP) {
+                int x = Math.max(1, Math.round(event.getRawX()));
+                int y = Math.max(1, Math.round(event.getRawY()));
+                if (selectingSaltoCoordinate) {
+                    saltoX = x; saltoY = y;
+                    getSharedPreferences(SALTO_PREFS, MODE_PRIVATE).edit()
+                            .putInt("x", saltoX).putInt("y", saltoY).apply();
+                    updateSaltoPosition();
+                } else {
+                    selectedX = x; selectedY = y;
+                    getSharedPreferences(COORDINATE_PREFS, MODE_PRIVATE).edit()
+                            .putInt("x", selectedX).putInt("y", selectedY).apply();
+                    updateClickPosition();
+                }
+                finishCoordinateSelection();
+                Toast.makeText(this, "Coordenada guardada", Toast.LENGTH_SHORT).show();
+            }
+            return true;
+        });
+        int type = Build.VERSION.SDK_INT >= 26
+                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                : WindowManager.LayoutParams.TYPE_PHONE;
+        coordinatePickerParams = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
                 type,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT
         );
-
-        markerParams.gravity = Gravity.TOP | Gravity.START;
-        markerParams.x = dp(300);
-        markerParams.y = dp(500);
-
-        refreshScreenSize();
-        keepMarkerInsideScreen();
-
-        wm.addView(marker, markerParams);
-        makeDraggable(marker, markerParams, marker);
-        updateClickPosition();
+        coordinatePickerParams.gravity = Gravity.TOP | Gravity.START;
+        coordinatePicker = picker;
+        if (panel != null) panel.setVisibility(View.GONE);
+        try {
+            wm.addView(coordinatePicker, coordinatePickerParams);
+            coordinatePickerHandler.removeCallbacks(coordinatePickerTimeout);
+            coordinatePickerHandler.postDelayed(coordinatePickerTimeout, 15000L);
+            Toast.makeText(this, forSalto
+                    ? "Toca la posición de SALTO"
+                    : "Toca la posición principal", Toast.LENGTH_LONG).show();
+        } catch (RuntimeException error) {
+            finishCoordinateSelection();
+            Toast.makeText(this, "No se pudo activar la selección", Toast.LENGTH_SHORT).show();
+        }
     }
 
-    private void keepMarkerInsideScreen() {
-        refreshScreenSize();
-        if (markerParams == null) return;
+    private final Runnable coordinatePickerTimeout = () -> {
+        finishCoordinateSelection();
+        Toast.makeText(this, "Selección cancelada", Toast.LENGTH_SHORT).show();
+    };
 
-        markerParams.x = clamp(
-                markerParams.x,
-                0,
-                Math.max(0, screenWidth - markerParams.width)
-        );
-        markerParams.y = clamp(
-                markerParams.y,
-                0,
-                Math.max(0, screenHeight - markerParams.height)
-        );
+    private void finishCoordinateSelection() {
+        coordinatePickerHandler.removeCallbacks(coordinatePickerTimeout);
+        removeViewSafely(coordinatePicker);
+        coordinatePicker = null;
+        coordinatePickerParams = null;
+        if (panel != null && !minimized) panel.setVisibility(View.VISIBLE);
     }
 
     private void keepPanelInsideScreen() {
@@ -878,21 +1000,6 @@ public class FloatingPanelService extends Service {
                 0,
                 Math.max(0, screenHeight - panelParams.height)
         );
-    }
-
-    private void updateClickPosition() {
-        if (marker == null || markerParams == null) return;
-
-        int x = markerParams.x + markerParams.width / 2;
-        int y = markerParams.y + markerParams.height / 2;
-
-        if (coordinateLabel != null) {
-            coordinateLabel.setText("Coordenadas   X: " + x + "    Y: " + y);
-        }
-        AutoClickService service = AutoClickService.getInstance();
-        if (service != null) {
-            service.setPosition(x, y);
-        }
     }
 
     private void makeDraggable(
@@ -925,19 +1032,8 @@ public class FloatingPanelService extends Service {
                         params.x = originalX + dx;
                         params.y = originalY + dy;
 
-                        int maxX;
-                        int maxY;
-
-                        if (view == marker) {
-                            maxX = Math.max(0, screenWidth - params.width);
-                            maxY = Math.max(0, screenHeight - params.height);
-                        } else {
-                            maxX = Math.max(0, screenWidth - panelWidth);
-                            maxY = Math.max(0, screenHeight - panelHeight);
-                        }
-
-                        params.x = clamp(params.x, 0, maxX);
-                        params.y = clamp(params.y, 0, maxY);
+                        params.x = clamp(params.x, 0, Math.max(0, screenWidth - panelWidth));
+                        params.y = clamp(params.y, 0, Math.max(0, screenHeight - panelHeight));
 
                         try {
                             wm.updateViewLayout(view, params);
@@ -945,9 +1041,6 @@ public class FloatingPanelService extends Service {
                             return true;
                         }
 
-                        if (view == marker) {
-                            updateClickPosition();
-                        }
                         return true;
 
                     case MotionEvent.ACTION_UP:
@@ -986,14 +1079,17 @@ public class FloatingPanelService extends Service {
 
         if (wm != null) {
             removeViewSafely(panel);
-            removeViewSafely(marker);
+            removeViewSafely(coordinatePicker);
             removeViewSafely(miniBubble);
         }
 
         panel = null;
-        marker = null;
+        coordinatePickerHandler.removeCallbacks(coordinatePickerTimeout);
+        coordinatePicker = null;
         miniBubble = null;
 
+        AutoClickService saltoService = AutoClickService.getInstance();
+        if (saltoService != null) saltoService.stopSalto();
         super.onDestroy();
     }
 
