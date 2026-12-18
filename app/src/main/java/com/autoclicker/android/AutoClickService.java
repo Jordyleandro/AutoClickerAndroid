@@ -27,20 +27,6 @@ public class AutoClickService extends AccessibilityService {
     private long runGeneration = 0L;
 
     // SALTO usa un toque algo más largo para mejorar el reconocimiento del juego.
-    private static final long SALTO_GESTURE_DURATION_MS = 50L;
-    private static final long MIN_TAP_GAP_MS = 1L;
-    private static AutoClickService instance;
-
-    private final Handler handler = new Handler(Looper.getMainLooper());
-    private int clickX = 500;
-    private int clickY = 500;
-    private long interval = 12L;
-    private int clicksPerPoint = 1;
-    private int tapsRemaining = 0;
-    private boolean clicking = false;
-    private boolean gesturePending = false;
-    private long runGeneration = 0L;
-
     // Motor SALTO independiente: repite clics en una única coordenada.
     private int saltoX = 250;
     private int saltoY = 600;
