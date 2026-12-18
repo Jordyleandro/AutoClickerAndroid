@@ -30,7 +30,7 @@ public class AutoClickService extends AccessibilityService {
     // Motor SALTO independiente: repite clics en una única coordenada.
     private int saltoX = 250;
     private int saltoY = 600;
-    private long saltoIntervalMs = 250L;
+    private long saltoIntervalMs = 100L;
     private boolean saltoRunning = false;
     private boolean saltoGesturePending = false;
     private long saltoGeneration = 0L;
@@ -121,7 +121,7 @@ public class AutoClickService extends AccessibilityService {
     }
 
     public void setSaltoInterval(long milliseconds) {
-        saltoIntervalMs = Math.max(100L, Math.min(5000L, milliseconds));
+        saltoIntervalMs = Math.max(20L, Math.min(150L, milliseconds));
     }
 
     public void startSalto() {
