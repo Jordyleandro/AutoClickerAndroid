@@ -1,8 +1,8 @@
-import android.app.NotificationManager;
-import android.app.NotificationChannel;
-import android.app.Notification;
 package com.autoclicker.android;
 
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.app.Service;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -57,7 +57,7 @@ public class FloatingPanelService extends Service {
 
     private WindowManager.LayoutParams panelParams;
     private WindowManager.LayoutParams miniParams;
-    private int clicksPerSecond = 90;
+    private int clicksPerSecond = 45;
     private int clicksPerPoint = 1;
     private boolean useNode = true;
     private int multiInterval = 1;
@@ -72,7 +72,7 @@ public class FloatingPanelService extends Service {
 
     private static final int MIN_PANEL_WIDTH = 200;
     private static final int MIN_PANEL_HEIGHT = 180;
-    private static final int MAX_CLICKS_PER_SECOND = 100;
+    private static final int MAX_CLICKS_PER_SECOND = 60;
     private static final int MAX_MULTI_INTERVAL = 10;
     private static final int MIN_INTERVAL_MS = 12;
     private static final int DRAG_THRESHOLD_DP = 3;
@@ -139,7 +139,7 @@ public class FloatingPanelService extends Service {
         saltoX = sp.getInt("x", saltoX);
         saltoY = sp.getInt("y", saltoY);
         SharedPreferences st = getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE);
-        clicksPerSecond = st.getInt("cps", clicksPerSecond);
+        clicksPerSecond = clamp(st.getInt("cps", clicksPerSecond), 1, MAX_CLICKS_PER_SECOND);
         clicksPerPoint = st.getInt("cpp", clicksPerPoint);
         multiInterval = st.getInt("multi", multiInterval);
         saltoIntervalMs = st.getInt("saltoMs", saltoIntervalMs);
@@ -400,6 +400,17 @@ public class FloatingPanelService extends Service {
         speedTune.addView(faster, new LinearLayout.LayoutParams(0, dp(38), 1f));
         content.addView(speedTune);
 
+        Button nodeToggle = new Button(this);
+        nodeToggle.setOnClickListener(v -> {
+            useNode = !useNode;
+            ((Button) v).setText(useNode ? "MODO: BOTÓN (nodo)" : "MODO: COORDENADA");
+            AutoClickService s = AutoClickService.getInstance();
+            if (s != null) s.setUseNode(useNode);
+            saveSettings();
+        });
+        nodeToggle.setText(useNode ? "MODO: BOTÓN (nodo)" : "MODO: COORDENADA");
+        content.addView(nodeToggle, new LinearLayout.LayoutParams(-1, dp(40)));
+
         speedSeek.setOnSeekBarChangeListener(
                 new SeekBar.OnSeekBarChangeListener() {
                     @Override
@@ -422,10 +433,10 @@ public class FloatingPanelService extends Service {
         );
 
         Button fastButton = new Button(this);
-        fastButton.setText("FAST → 100 CPS");
+        fastButton.setText("FAST → 60 CPS");
         fastButton.setTextColor(Color.YELLOW);
         fastButton.setBackgroundColor(Color.BLACK);
-        fastButton.setOnClickListener(v -> setSpeed(100));
+        fastButton.setOnClickListener(v -> setSpeed(60));
         content.addView(fastButton, new LinearLayout.LayoutParams(-1, dp(38)));
 
         TextView multiLabel = new TextView(this);
@@ -503,6 +514,7 @@ public class FloatingPanelService extends Service {
         updateSaltoPosition();
         service.setStatsListener(statsListener);
         service.setClicksPerPoint(clicksPerPoint);
+        service.setUseNode(useNode);
         service.setInterval(cycleIntervalMs());
         service.startClicks();
         updatePanelStatus(true);
@@ -761,6 +773,7 @@ public class FloatingPanelService extends Service {
         if (service != null) {
             service.setInterval(cycleIntervalMs());
         }
+        saveSettings();
     }
 
     private long cycleIntervalMs() {
@@ -771,9 +784,8 @@ public class FloatingPanelService extends Service {
     private void updateConfiguredSpeedLabel() {
         if (configuredSpeedLabel != null) {
             configuredSpeedLabel.setText(
-                    "Clicks por Segundo -> " + clicksPerSecond
-                            + "     Intervalo MS -> " + cycleIntervalMs()
-            );
+                    "Configurado " + clicksPerSecond + "/s   ·   real máx ~45/s"
+                            + "\nIntervalo ciclo " + cycleIntervalMs() + " ms");
         }
     }
 
@@ -1050,7 +1062,6 @@ public class FloatingPanelService extends Service {
         return Math.max(min, Math.min(value, max));
     }
 
-    @Override
     private void saveSettings() {
         getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE).edit()
                 .putInt("cps", clicksPerSecond)
