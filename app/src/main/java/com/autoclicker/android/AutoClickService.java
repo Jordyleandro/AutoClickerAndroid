@@ -3,43 +3,55 @@ package com.autoclicker.android;
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.GestureDescription;
 import android.graphics.Path;
+import android.graphics.Rect;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+
+import java.util.ArrayDeque;
+import java.util.List;
 
 public class AutoClickService extends AccessibilityService {
+
     private static final String TAG = "AutoClicker";
-    private static final long GESTURE_DURATION_MS = 10L;
-    private static final long SALTO_GESTURE_DURATION_MS = 50L;
-    private static final long MIN_TAP_GAP_MS = 1L;
+    private static final long TAP_DURATION_MS = 10L;
+    private static final long SALTO_TAP_DURATION_MS = 50L;
+    private static final long MIN_GAP_MS = 1L;
+    private static final int MAX_QUEUE = 24;
+    private static final String[] PUNX_LABELS = {"punx", "puñetazo", "punetazo", "punch"};
+
     private static AutoClickService instance;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private int clickX = 500;
-    private int clickY = 500;
-    private long interval = 12L;
-    private int clicksPerPoint = 1;
-    private int tapsRemaining = 0;
-    private boolean clicking = false;
-    private boolean gesturePending = false;
-    private long runGeneration = 0L;
+    private final ArrayDeque<TapTask> queue = new ArrayDeque<>();
+    private boolean dispatching;
 
-    // SALTO usa un toque algo más largo para mejorar el reconocimiento del juego.
-    // Motor SALTO independiente: repite clics en una única coordenada.
-    private int saltoX = 250;
-    private int saltoY = 600;
-    private long saltoIntervalMs = 100L;
-    private boolean saltoRunning = false;
-    private boolean saltoGesturePending = false;
-    private long saltoGeneration = 0L;
+    private volatile int clickX = 500;
+    private volatile int clickY = 500;
+    private volatile long interval = 12L;
+    private volatile int tapsPerCycle = 1;
+    private volatile boolean useNode = true;
 
+    private volatile int saltoX = 250;
+    private volatile int saltoY = 600;
+    private volatile long saltoIntervalMs = 100L;
 
-    private long completedClicks = 0L;
-    private long rateWindowStart = 0L;
-    private int clicksInWindow = 0;
-    private int clicksPerSecond = 0;
+    private boolean clicking;
+    private boolean saltoRunning;
+    private int tapsRemaining;
+    private long runGeneration;
+    private long saltoGeneration;
+
+    private PowerManager.WakeLock wakeLock;
+
+    private long completedClicks;
+    private long rateWindowStart;
+    private int clicksInWindow;
+    private int clicksPerSecond;
 
     public interface StatsListener {
         void onClickStatsUpdated(long total, int clicksPerSecond);
@@ -47,13 +59,32 @@ public class AutoClickService extends AccessibilityService {
 
     private StatsListener statsListener;
 
+    private static final class TapTask {
+        final int x;
+        final int y;
+        final long duration;
+
+        TapTask(int x, int y, long duration) {
+            this.x = x;
+            this.y = y;
+            this.duration = duration;
+        }
+    }
+
     public static AutoClickService getInstance() { return instance; }
 
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
         instance = this;
-        Log.i(TAG, "Servicio de accesibilidad conectado");
+
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        if (pm != null) {
+            wakeLock = pm.newWakeLock(
+                    PowerManager.PARTIAL_WAKE_LOCK, "AutoClicker:taps");
+            wakeLock.setReferenceCounted(false);
+        }
+        Log.i(TAG, "Servicio conectado");
     }
 
     public void setStatsListener(StatsListener listener) {
@@ -83,36 +114,15 @@ public class AutoClickService extends AccessibilityService {
         clickY = Math.max(1, y);
     }
 
-    // El intervalo representa el ciclo completo, no cada toque individual.
     public void setInterval(long milliseconds) {
         interval = Math.max(1L, milliseconds);
     }
 
     public void setClicksPerPoint(int count) {
-        clicksPerPoint = Math.max(1, Math.min(6, count));
-        if (clicking && !gesturePending) tapsRemaining = clicksPerPoint;
+        tapsPerCycle = Math.max(1, Math.min(6, count));
     }
 
-    public void startClicks() {
-        if (instance != this || clicking) return;
-        resetStats();
-        runGeneration++;
-        clicking = true;
-        gesturePending = false;
-        tapsRemaining = clicksPerPoint;
-        handler.removeCallbacks(clickRunnable);
-        handler.post(clickRunnable);
-    }
-
-    public void stopClicks() {
-        // Desactivar primero el bucle para que ningún callback pueda reanudarlo.
-        clicking = false;
-        runGeneration++;
-        tapsRemaining = 0;
-        handler.removeCallbacks(clickRunnable);
-        gesturePending = false;
-        Log.i(TAG, "PARADA: bucle de clics detenido");
-    }
+    public void setUseNode(boolean enabled) { useNode = enabled; }
 
     public void setSaltoPoint(int index, int x, int y) {
         if (index != 0) return;
@@ -124,127 +134,163 @@ public class AutoClickService extends AccessibilityService {
         saltoIntervalMs = Math.max(20L, Math.min(150L, milliseconds));
     }
 
+    public void startClicks() {
+        if (instance != this || clicking) return;
+        resetStats();
+        runGeneration++;
+        clicking = true;
+        tapsRemaining = tapsPerCycle;
+        acquireWakeLock();
+        handler.removeCallbacks(clickRunnable);
+        handler.post(clickRunnable);
+    }
+
+    public void stopClicks() {
+        clicking = false;
+        runGeneration++;
+        tapsRemaining = 0;
+        handler.removeCallbacks(clickRunnable);
+        releaseWakeLockIfIdle();
+    }
+
     public void startSalto() {
         if (instance != this || saltoRunning) return;
         saltoRunning = true;
-        saltoGesturePending = false;
         saltoGeneration++;
+        acquireWakeLock();
         handler.removeCallbacks(saltoRunnable);
         handler.post(saltoRunnable);
-        Log.i(TAG, "SALTO iniciado");
     }
 
     public void stopSalto() {
         saltoRunning = false;
         saltoGeneration++;
-        saltoGesturePending = false;
         handler.removeCallbacks(saltoRunnable);
-        Log.i(TAG, "SALTO detenido");
+        releaseWakeLockIfIdle();
     }
 
-    private final Runnable saltoRunnable = new Runnable() {
-        @Override
-        public void run() {
-            if (!saltoRunning || saltoGesturePending) return;
-
-            // Ambos motores usan el servicio de accesibilidad de Android.
-            // Se turnan para evitar enviar gestos simultáneos.
-            if (gesturePending || saltoGesturePending) {
-                handler.postDelayed(this, 15L);
-                return;
-            }
-
-            final long generation = saltoGeneration;
-            Path path = new Path();
-            path.moveTo(saltoX, saltoY);
-            GestureDescription gesture = new GestureDescription.Builder()
-                    .addStroke(new GestureDescription.StrokeDescription(
-                            path, 0L, SALTO_GESTURE_DURATION_MS))
-                    .build();
-
-            saltoGesturePending = true;
-            boolean accepted = dispatchGesture(gesture, new GestureResultCallback() {
-                @Override
-                public void onCompleted(GestureDescription description) {
-                    if (generation != saltoGeneration) return;
-                    saltoGesturePending = false;
-                    if (saltoRunning) handler.postDelayed(saltoRunnable, saltoIntervalMs);
-                }
-
-                @Override
-                public void onCancelled(GestureDescription description) {
-                    if (generation != saltoGeneration) return;
-                    saltoGesturePending = false;
-                    if (saltoRunning) handler.postDelayed(saltoRunnable, 60L);
-                }
-            }, handler);
-
-            if (!accepted) {
-                saltoGesturePending = false;
-                if (saltoRunning && generation == saltoGeneration) {
-                    handler.postDelayed(this, 60L);
-                }
-            }
+    private void acquireWakeLock() {
+        if (wakeLock != null && !wakeLock.isHeld()) {
+            wakeLock.acquire(30 * 60 * 1000L);
         }
-    };
+    }
+
+    private void releaseWakeLockIfIdle() {
+        if (wakeLock != null && wakeLock.isHeld() && !clicking && !saltoRunning) {
+            wakeLock.release();
+        }
+    }
 
     private final Runnable clickRunnable = new Runnable() {
         @Override
         public void run() {
-            if (!clicking || gesturePending) return;
-            if (saltoGesturePending) {
-                handler.postDelayed(this, 15L);
-                return;
+            if (!clicking) return;
+
+            if (tapsRemaining <= 0) tapsRemaining = tapsPerCycle;
+
+            if (!(useNode && tapPunxNode())) {
+                enqueue(new TapTask(clickX, clickY, TAP_DURATION_MS));
             }
-            if (tapsRemaining <= 0) tapsRemaining = clicksPerPoint;
+            tapsRemaining--;
 
-            final long generation = runGeneration;
-            Path path = new Path();
-            path.moveTo(clickX, clickY);
-            GestureDescription gesture = new GestureDescription.Builder()
-                    .addStroke(new GestureDescription.StrokeDescription(
-                            path, 0L, GESTURE_DURATION_MS))
-                    .build();
-
-            gesturePending = true;
-            boolean accepted = dispatchGesture(gesture, new GestureResultCallback() {
-                @Override
-                public void onCompleted(GestureDescription description) {
-                    if (generation != runGeneration) return;
-                    gesturePending = false;
-                    completedClicks++;
-                    updateClickRate();
-                    notifyStats();
-                    tapsRemaining--;
-
-                    if (clicking && generation == runGeneration) {
-                        long slot = interval / Math.max(1, clicksPerPoint);
-                        long pause = Math.max(MIN_TAP_GAP_MS,
-                                slot - GESTURE_DURATION_MS);
-                        // Cada toque se envía como un gesto independiente.
-                        handler.postDelayed(clickRunnable, pause);
-                    }
-                }
-
-                @Override
-                public void onCancelled(GestureDescription description) {
-                    if (generation != runGeneration) return;
-                    gesturePending = false;
-                    if (clicking && generation == runGeneration) {
-                        handler.postDelayed(clickRunnable, 30L);
-                    }
-                }
-            }, handler);
-
-            if (!accepted) {
-                gesturePending = false;
-                Log.w(TAG, "Android rechazó el toque; reintento pausado");
-                if (clicking && generation == runGeneration) {
-                    handler.postDelayed(this, 50L);
-                }
-            }
+            long slot = Math.max(MIN_GAP_MS, interval / Math.max(1, tapsPerCycle));
+            handler.postDelayed(this, slot);
         }
     };
+
+    private final Runnable saltoRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!saltoRunning) return;
+            enqueue(new TapTask(saltoX, saltoY, SALTO_TAP_DURATION_MS));
+            handler.postDelayed(this, saltoIntervalMs);
+        }
+    };
+
+    private boolean tapPunxNode() {
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null) return false;
+
+        AccessibilityNodeInfo best = null;
+        Rect bestBounds = null;
+        long bestArea = Long.MAX_VALUE;
+
+        try {
+            for (String label : PUNX_LABELS) {
+                List<AccessibilityNodeInfo> nodes =
+                        root.findAccessibilityNodeInfosByText(label);
+                if (nodes == null) continue;
+
+                for (AccessibilityNodeInfo node : nodes) {
+                    if (!node.isVisibleToUser()) continue;
+                    Rect bounds = new Rect();
+                    node.getBoundsInScreen(bounds);
+                    if (bounds.width() <= 0 || bounds.height() <= 0) continue;
+
+                    long area = (long) bounds.width() * bounds.height();
+                    if (area < bestArea) {
+                        bestArea = area;
+                        best = node;
+                        bestBounds = bounds;
+                    }
+                }
+            }
+        } finally {
+            root.recycle();
+        }
+
+        if (best == null || bestBounds == null) return false;
+        enqueue(new TapTask(
+                bestBounds.centerX(), bestBounds.centerY(), TAP_DURATION_MS));
+        return true;
+    }
+
+    private void enqueue(TapTask task) {
+        if (queue.size() >= MAX_QUEUE) return;
+        queue.addLast(task);
+        pump();
+    }
+
+    private void pump() {
+        if (dispatching) return;
+        final TapTask task = queue.pollFirst();
+        if (task == null) return;
+
+        dispatching = true;
+        Path path = new Path();
+        path.moveTo(task.x, task.y);
+
+        GestureDescription gesture = new GestureDescription.Builder()
+                .addStroke(new GestureDescription.StrokeDescription(
+                        path, 0L, task.duration))
+                .build();
+
+        boolean accepted = dispatchGesture(gesture,
+                new GestureResultCallback() {
+                    @Override
+                    public void onCompleted(GestureDescription description) {
+                        onTapFinished();
+                    }
+
+                    @Override
+                    public void onCancelled(GestureDescription description) {
+                        onTapFinished();
+                    }
+                }, handler);
+
+        if (!accepted) {
+            dispatching = false;
+            handler.postDelayed(this::pump, 40L);
+        }
+    }
+
+    private void onTapFinished() {
+        dispatching = false;
+        completedClicks++;
+        updateClickRate();
+        notifyStats();
+        pump();
+    }
 
     private void updateClickRate() {
         long now = SystemClock.elapsedRealtime();
@@ -262,13 +308,18 @@ public class AutoClickService extends AccessibilityService {
     public void onAccessibilityEvent(AccessibilityEvent event) { }
 
     @Override
-    public void onInterrupt() { stopClicks(); stopSalto(); }
+    public void onInterrupt() {
+        stopClicks();
+        stopSalto();
+    }
 
     @Override
     public void onDestroy() {
         stopClicks();
         stopSalto();
+        queue.clear();
         statsListener = null;
+        if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         if (instance == this) instance = null;
         super.onDestroy();
     }
