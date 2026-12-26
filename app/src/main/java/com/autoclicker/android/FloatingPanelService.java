@@ -36,6 +36,9 @@ public class FloatingPanelService extends Service {
     private final Handler coordinatePickerHandler = new Handler(Looper.getMainLooper());
     private static final String COORDINATE_PREFS = "fixed_click_coordinate";
     private static final String SALTO_PREFS = "salto_coordinates";
+    private static final String SETTINGS_PREFS = "panel_settings";
+    private static final int PANEL_NOTIFICATION_ID = 903;
+    private static final String PANEL_CHANNEL_ID = "panel";
     private int selectedX = 324;
     private int selectedY = 524;
     private int saltoX = 250;
