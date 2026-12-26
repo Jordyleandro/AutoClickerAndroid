@@ -1,3 +1,6 @@
+import android.app.NotificationManager;
+import android.app.NotificationChannel;
+import android.app.Notification;
 package com.autoclicker.android;
 
 import android.app.Service;
@@ -56,6 +59,7 @@ public class FloatingPanelService extends Service {
     private WindowManager.LayoutParams miniParams;
     private int clicksPerSecond = 90;
     private int clicksPerPoint = 1;
+    private boolean useNode = true;
     private int multiInterval = 1;
     private TextView coordinateLabel;
     private int panelWidth = 360;
@@ -64,7 +68,6 @@ public class FloatingPanelService extends Service {
     private int screenHeight;
 
     private boolean minimized = false;
-    private boolean useNode = true;
     private int overlayType;
 
     private static final int MIN_PANEL_WIDTH = 200;
@@ -100,6 +103,9 @@ public class FloatingPanelService extends Service {
             stopSelf();
             return;
         }
+
+        createPanelChannel();
+        startForeground(PANEL_NOTIFICATION_ID, buildPanelNotification());
 
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         refreshScreenSize();
@@ -1038,6 +1044,28 @@ public class FloatingPanelService extends Service {
                 .putInt("y", panelParams.y)
                 .putBoolean("useNode", useNode)
                 .apply();
+    }
+
+    private void createPanelChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel channel = new NotificationChannel(
+                    PANEL_CHANNEL_ID, "Panel flotante",
+                    NotificationManager.IMPORTANCE_LOW);
+            NotificationManager manager = getSystemService(NotificationManager.class);
+            if (manager != null) manager.createNotificationChannel(channel);
+        }
+    }
+
+    private Notification buildPanelNotification() {
+        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? new Notification.Builder(this, PANEL_CHANNEL_ID)
+                : new Notification.Builder(this);
+        return builder
+                .setContentTitle("SCG-92 activo")
+                .setContentText("Panel flotante en marcha")
+                .setSmallIcon(android.R.drawable.ic_menu_edit)
+                .setOngoing(true)
+                .build();
     }
 
     public IBinder onBind(Intent intent) {
