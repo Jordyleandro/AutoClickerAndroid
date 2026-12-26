@@ -144,6 +144,7 @@ public class FloatingPanelService extends Service {
     }
 
     private void createPanel(int type) {
+        overlayType = type;
         panel = new FrameLayout(this);
         panel.setBackground(createPanelBackground());
         LinearLayout panelContent = new LinearLayout(this);
