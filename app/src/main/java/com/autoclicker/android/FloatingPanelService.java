@@ -349,6 +349,7 @@ public class FloatingPanelService extends Service {
                 saltoSpeedLabel.setText("Intervalo SALTO: " + saltoIntervalMs + " ms");
                 AutoClickService service = AutoClickService.getInstance();
                 if (service != null) service.setSaltoInterval(saltoIntervalMs);
+                saveSettings();
             }
             @Override public void onStartTrackingTouch(SeekBar seekBar) { }
             @Override public void onStopTrackingTouch(SeekBar seekBar) { }
@@ -386,6 +387,18 @@ public class FloatingPanelService extends Service {
         content.addView(speedSeek, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(42)
         ));
+
+        LinearLayout speedTune = new LinearLayout(this);
+        speedTune.setOrientation(LinearLayout.HORIZONTAL);
+        Button slower = new Button(this);
+        slower.setText("−5");
+        slower.setOnClickListener(v -> changeSpeed(-5));
+        Button faster = new Button(this);
+        faster.setText("+5");
+        faster.setOnClickListener(v -> changeSpeed(5));
+        speedTune.addView(slower, new LinearLayout.LayoutParams(0, dp(38), 1f));
+        speedTune.addView(faster, new LinearLayout.LayoutParams(0, dp(38), 1f));
+        content.addView(speedTune);
 
         speedSeek.setOnSeekBarChangeListener(
                 new SeekBar.OnSeekBarChangeListener() {
@@ -429,6 +442,7 @@ public class FloatingPanelService extends Service {
                     multiLabel.setText("FURIOS   Multi Interval: " + multiInterval);
                     AutoClickService service = AutoClickService.getInstance();
                     if (service != null) service.setInterval(cycleIntervalMs());
+                    saveSettings();
                 }
             }
             @Override public void onStartTrackingTouch(SeekBar seekBar) { }
@@ -699,6 +713,7 @@ public class FloatingPanelService extends Service {
             service.setClicksPerPoint(clicksPerPoint);
             service.setInterval(cycleIntervalMs());
         }
+        saveSettings();
     }
 
     private String presetDots(int count, boolean selected) {
@@ -731,6 +746,7 @@ public class FloatingPanelService extends Service {
         if (service != null) {
             service.setInterval(cycleIntervalMs());
         }
+        saveSettings();
     }
 
     private void changeSpeed(int change) {
@@ -847,6 +863,7 @@ public class FloatingPanelService extends Service {
                         return true;
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
+                        saveSettings();
                         return true;
                     default:
                         return true;
@@ -1010,6 +1027,8 @@ public class FloatingPanelService extends Service {
                         return true;
 
                     case MotionEvent.ACTION_UP:
+                        saveSettings();
+                        return true;
                     case MotionEvent.ACTION_CANCEL:
                         return true;
 
@@ -1092,6 +1111,7 @@ public class FloatingPanelService extends Service {
 
         AutoClickService saltoService = AutoClickService.getInstance();
         if (saltoService != null) saltoService.stopSalto();
+        stopForeground(true);
         super.onDestroy();
     }
 
