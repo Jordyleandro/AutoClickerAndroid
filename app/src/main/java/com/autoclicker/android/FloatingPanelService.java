@@ -64,6 +64,7 @@ public class FloatingPanelService extends Service {
     private int screenHeight;
 
     private boolean minimized = false;
+    private boolean useNode = true;
     private int overlayType;
 
     private static final int MIN_PANEL_WIDTH = 200;
@@ -131,6 +132,18 @@ public class FloatingPanelService extends Service {
         SharedPreferences sp = getSharedPreferences(SALTO_PREFS, MODE_PRIVATE);
         saltoX = sp.getInt("x", saltoX);
         saltoY = sp.getInt("y", saltoY);
+        SharedPreferences st = getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE);
+        clicksPerSecond = st.getInt("cps", clicksPerSecond);
+        clicksPerPoint = st.getInt("cpp", clicksPerPoint);
+        multiInterval = st.getInt("multi", multiInterval);
+        saltoIntervalMs = st.getInt("saltoMs", saltoIntervalMs);
+        panelWidth = clamp(st.getInt("w", panelWidth), dp(MIN_PANEL_WIDTH), screenWidth);
+        panelHeight = clamp(st.getInt("h", panelHeight), dp(MIN_PANEL_HEIGHT), screenHeight);
+        panelParams.width = panelWidth;
+        panelParams.height = panelHeight;
+        panelParams.x = clamp(st.getInt("x", panelParams.x), 0, Math.max(0, screenWidth - panelWidth));
+        panelParams.y = clamp(st.getInt("y", panelParams.y), 0, Math.max(0, screenHeight - panelHeight));
+        useNode = st.getBoolean("useNode", true);
         createPanel(type);
         updateClickPosition();
         updateSaltoPosition();
@@ -1013,6 +1026,20 @@ public class FloatingPanelService extends Service {
     }
 
     @Override
+    private void saveSettings() {
+        getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE).edit()
+                .putInt("cps", clicksPerSecond)
+                .putInt("cpp", clicksPerPoint)
+                .putInt("multi", multiInterval)
+                .putInt("saltoMs", saltoIntervalMs)
+                .putInt("w", panelWidth)
+                .putInt("h", panelHeight)
+                .putInt("x", panelParams.x)
+                .putInt("y", panelParams.y)
+                .putBoolean("useNode", useNode)
+                .apply();
+    }
+
     public IBinder onBind(Intent intent) {
         return null;
     }
