@@ -510,9 +510,7 @@ public class FloatingPanelService extends Service {
     }
 
     private void createMiniBubble() {
-        int type = Build.VERSION.SDK_INT >= 26
-                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                : WindowManager.LayoutParams.TYPE_PHONE;
+        int type = overlayType;
 
         miniBubble = new LinearLayout(this);
         miniBubble.setOrientation(LinearLayout.HORIZONTAL);
