@@ -36,6 +36,17 @@ public class AutoClickService extends AccessibilityService {
     private volatile int tapsPerCycle = 1;
     private volatile boolean useNode = true;
 
+    // Evita consultar el árbol de accesibilidad en cada clic.
+    private static final long NODE_SEARCH_INTERVAL_MS = 250L;
+    private long lastNodeSearchAt;
+    private int cachedNodeX;
+    private int cachedNodeY;
+    private boolean cachedNodeFound;
+
+    // Limita las actualizaciones de las etiquetas del panel.
+    private static final long STATS_NOTIFY_INTERVAL_MS = 250L;
+    private long lastStatsNotifyAt;
+
     private volatile int saltoX = 250;
     private volatile int saltoY = 600;
     private volatile long saltoIntervalMs = 100L;
@@ -100,6 +111,7 @@ public class AutoClickService extends AccessibilityService {
         clicksPerSecond = 0;
         clicksInWindow = 0;
         rateWindowStart = SystemClock.elapsedRealtime();
+        lastStatsNotifyAt = rateWindowStart;
         notifyStats();
     }
 
@@ -208,10 +220,20 @@ public class AutoClickService extends AccessibilityService {
     };
 
     private boolean tapPunxNode() {
+        long now = SystemClock.elapsedRealtime();
+
+        // Reutiliza la última posición encontrada durante un intervalo corto.
+        // Así no se recorre el árbol de BoomBang decenas de veces por segundo.
+        if (now - lastNodeSearchAt < NODE_SEARCH_INTERVAL_MS) {
+            return cachedNodeFound
+                    && enqueueNodeTap(cachedNodeX, cachedNodeY);
+        }
+        lastNodeSearchAt = now;
+        cachedNodeFound = false;
+
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null) return false;
 
-        AccessibilityNodeInfo best = null;
         Rect bestBounds = null;
         long bestArea = Long.MAX_VALUE;
 
@@ -222,16 +244,21 @@ public class AutoClickService extends AccessibilityService {
                 if (nodes == null) continue;
 
                 for (AccessibilityNodeInfo node : nodes) {
-                    if (!node.isVisibleToUser()) continue;
-                    Rect bounds = new Rect();
-                    node.getBoundsInScreen(bounds);
-                    if (bounds.width() <= 0 || bounds.height() <= 0) continue;
+                    if (node == null) continue;
+                    try {
+                        if (!node.isVisibleToUser()) continue;
 
-                    long area = (long) bounds.width() * bounds.height();
-                    if (area < bestArea) {
-                        bestArea = area;
-                        best = node;
-                        bestBounds = bounds;
+                        Rect bounds = new Rect();
+                        node.getBoundsInScreen(bounds);
+                        if (bounds.width() <= 0 || bounds.height() <= 0) continue;
+
+                        long area = (long) bounds.width() * bounds.height();
+                        if (area < bestArea) {
+                            bestArea = area;
+                            bestBounds = bounds;
+                        }
+                    } finally {
+                        node.recycle();
                     }
                 }
             }
@@ -239,9 +266,17 @@ public class AutoClickService extends AccessibilityService {
             root.recycle();
         }
 
-        if (best == null || bestBounds == null) return false;
-        enqueue(new TapTask(
-                bestBounds.centerX(), bestBounds.centerY(), TAP_DURATION_MS));
+        if (bestBounds == null) return false;
+
+        cachedNodeX = bestBounds.centerX();
+        cachedNodeY = bestBounds.centerY();
+        cachedNodeFound = true;
+        return enqueueNodeTap(cachedNodeX, cachedNodeY);
+    }
+
+    private boolean enqueueNodeTap(int x, int y) {
+        if (!clicking) return false;
+        enqueue(new TapTask(x, y, TAP_DURATION_MS));
         return true;
     }
 
@@ -288,7 +323,12 @@ public class AutoClickService extends AccessibilityService {
         dispatching = false;
         completedClicks++;
         updateClickRate();
-        notifyStats();
+
+        long now = SystemClock.elapsedRealtime();
+        if (now - lastStatsNotifyAt >= STATS_NOTIFY_INTERVAL_MS) {
+            lastStatsNotifyAt = now;
+            notifyStats();
+        }
         pump();
     }
 
